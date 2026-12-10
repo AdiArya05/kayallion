@@ -30,6 +30,7 @@ let session = null;
 let feed = null;
 let invite = null;
 let reconnect = null;
+let refreshing = null;
 let clockOffset = 0;
 let lastUpdate = '';
 let lastRound = '';
@@ -241,7 +242,8 @@ function receive(next) {
 }
 
 async function refresh(current = session) {
-  if (!current) return;
+  if (!current || refreshing === current) return;
+  refreshing = current;
   try {
     const next = await api('rooms/' + current.code, { session: current });
     if (session === current) receive(next);
@@ -252,6 +254,8 @@ async function refresh(current = session) {
       goHome(false);
       message(error.message);
     }
+  } finally {
+    if (refreshing === current) refreshing = null;
   }
 }
 
@@ -278,7 +282,7 @@ function connect(key, next) {
   if (next.transport === 'poll') {
     reconnect = setInterval(() => {
       if (state?.phase !== 'finished' && !document.hidden) void refresh(current);
-    }, 1500);
+    }, 1800 + Math.random() * 500);
   } else {
     feed = new EventSource('/api/rooms/' + current.code + '/events');
     feed.addEventListener('change', () => { void refresh(current); });
@@ -305,7 +309,8 @@ function formNickname(name, placeholder) {
 
 function home() {
   return `<p class="kicker">Singapore trivia</p>
-    <h1>kayallion</h1>
+    <h1>Kayallion</h1>
+    <p class="home-subtitle">Krillion for Singapore</p>
     <p class="desc">Seven Singapore questions. The rarer your answer, the further your lift descends.</p>
     <div class="actions">
       <button type="button" class="btn btn-primary btn-start" data-action="solo">Play solo <span aria-hidden="true">↘</span></button>
@@ -324,7 +329,7 @@ function entryPanel(isHost) {
         <input class="code-input" id="room-code" name="code" maxlength="5" minlength="5" required autocomplete="off" spellcheck="false" value="${safe(code)}" placeholder="ABCDE"></div>`}
       ${formNickname(localStorage.getItem('sea-lion-name') || '', 'e.g. Kaya Toast')}
       <button class="btn btn-primary" type="submit">${isHost ? 'Create room' : 'Join room'}</button>
-      <button type="button" class="flat" data-action="back">Back to kayallion</button>
+      <button type="button" class="flat" data-action="back">Back to Kayallion</button>
     </form>`;
 }
 
@@ -547,9 +552,9 @@ function rules() {
 
 async function records(mode = recordsMode) {
   recordsMode = mode;
-  openDialog('Local leaderboard', `<div class="actions-inline">
-      <button class="btn btn-sm ${mode === 'solo' ? 'btn-primary' : ''}" type="button" data-action="records-solo">Solo</button>
-      <button class="btn btn-sm ${mode === 'room' ? 'btn-primary' : ''}" type="button" data-action="records-room">Rooms</button>
+  openDialog(document.title, `<p class="kicker">Leaderboard</p><div class="actions-inline">
+      <button class="btn btn-sm ${mode === 'solo' ? 'btn-primary' : ''}" aria-pressed="${mode === 'solo'}" type="button" data-action="records-solo">Solo</button>
+      <button class="btn btn-sm ${mode === 'room' ? 'btn-primary' : ''}" aria-pressed="${mode === 'room'}" type="button" data-action="records-room">Rooms</button>
     </div><div id="record-rows" aria-live="polite"><p>Loading scores…</p></div>`);
   try {
     const rows = await api('records?mode=' + mode);

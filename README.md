@@ -1,4 +1,4 @@
-# kayallion
+# Kayallion - Krillion for Singapore
 
 kayallion is a Singapore trivia game set in an exposed lift at Marina Bay Sands. Seven rounds cover hawker dishes, Singapore-founded companies, malls, Singlish, parks, public holidays, and expressways. The rarer the answer, the further the lift descends.
 

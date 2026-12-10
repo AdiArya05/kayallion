@@ -4,16 +4,18 @@ import { Pool } from 'pg';
 export function connectSupabase(env = process.env) {
   const { SEA_LION_SUPABASE_PROJECT: project, SEA_LION_DATABASE_HOST: host, SEA_LION_DATABASE_PASSWORD: password } = env;
   if (!project || !host || !password) return null;
+  const serverless = env.VERCEL === '1' || env.SEA_LION_HOSTED === '1';
   const pool = new Pool({
     host,
+    port: serverless ? 6543 : 5432,
     database: 'postgres',
     user: 'sea_lion_app.' + project,
     password,
     ssl: { rejectUnauthorized: true, ca: readFileSync(new URL('./supabase-ca.pem', import.meta.url), 'utf8') },
-    max: 2,
-    connectionTimeoutMillis: 5500,
-    statement_timeout: env.VERCEL || env.SEA_LION_HOSTED ? 10_000 : 2500,
-    idleTimeoutMillis: 10_000,
+    max: serverless ? 1 : 2,
+    connectionTimeoutMillis: 8000,
+    query_timeout: 10_000,
+    idleTimeoutMillis: serverless ? 2000 : 10_000,
   });
   pool.on('error', () => console.warn('Supabase connection dropped. The next sync will retry.'));
   async function record(client, { scores, picks }) {
@@ -35,6 +37,7 @@ export function connectSupabase(env = process.env) {
     const client = await pool.connect();
     try {
       await client.query('begin');
+      await client.query("set local statement_timeout = '8s'");
       const result = await work(client);
       await client.query('commit');
       return result;

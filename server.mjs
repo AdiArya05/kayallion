@@ -130,7 +130,7 @@ function popularityFor(question) {
 }
 
 function modelAvailable() {
-  return modelReady && Date.now() >= modelBlockedUntil && requestRoom.getStore()?.modelBudget !== false;
+  return modelReady && Date.now() >= modelBlockedUntil;
 }
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -170,11 +170,21 @@ function save(room) {
   }
 }
 
+function awaitingGuess(room, player) {
+  if (!hosted) return guessChecks.get(room.code)?.pending.has(player);
+  return room.pendingGuesses?.[player]?.until > Date.now();
+}
+
+function expiredRound(room) {
+  if (room?.phase !== 'open' || room.closes > Date.now()) return false;
+  return hosted ? !Object.keys(room.pendingGuesses || {}).some((player) => awaitingGuess(room, player)) :
+    !guessChecks.get(room.code)?.pending.size;
+}
+
 function finishRoundIfReady(room) {
   if (room.phase !== 'open') return;
   const ready = Object.keys(room.guesses).length === room.players.length;
-  const expired = room.closes <= Date.now() && !guessChecks.get(room.code)?.pending.size;
-  if (ready || expired) reveal(room);
+  if (ready || expiredRound(room)) reveal(room);
 }
 
 function scheduleClose(room) {
@@ -202,6 +212,7 @@ function startRound(room) {
   room.index += 1;
   room.guesses = {};
   room.guessAttempts = {};
+  room.pendingGuesses = {};
   openRound(room);
 }
 
@@ -342,18 +353,20 @@ function snapshot(room, player) {
 
 async function checkUnfamiliarGuess(room, player, question, raw) {
   if (!modelAvailable()) return { verdict: 'unavailable' };
-  if (hosted && (room.guessAttempts?.[player.id] || 0) >= 3) return { verdict: 'unavailable' };
   if (!guessChecks.has(room.code)) guessChecks.set(room.code, { pending: new Set(), attempts: new Map() });
   const { pending, attempts } = guessChecks.get(room.code);
   const previous = attempts.get(player.id) || 0;
   if (previous >= 3) return { verdict: 'unavailable' };
   attempts.set(player.id, previous + 1);
-  if (hosted) {
-    room.guessAttempts ||= {};
-    room.guessAttempts[player.id] = (room.guessAttempts[player.id] || 0) + 1;
-    save(room);
-  }
   pending.add(player.id);
+  try {
+    return await judgeGuess(question, raw);
+  } finally {
+    pending.delete(player.id);
+  }
+}
+
+async function judgeGuess(question, raw) {
   try {
     return await openAIJudge({
       key: openAIKey, model: openAIModel, timeout: waitForBot, question, answer: raw,
@@ -361,9 +374,39 @@ async function checkUnfamiliarGuess(room, player, question, raw) {
   } catch (error) {
     if ([401, 403, 429].includes(error.status)) modelBlockedUntil = Date.now() + 60_000;
     return { verdict: 'unavailable' };
-  } finally {
-    pending.delete(player.id);
   }
+}
+
+function reserveGuess(room, player, question, raw) {
+  const attempts = room.guessAttempts?.[player.id] || 0;
+  if (!modelAvailable() || attempts >= 3) return false;
+  const token = randomUUID();
+  room.guessAttempts ||= {};
+  room.pendingGuesses ||= {};
+  room.guessAttempts[player.id] = attempts + 1;
+  room.pendingGuesses[player.id] = { token, until: Date.now() + waitForBot + 6000 };
+  save(room);
+  requestRoom.getStore().validation = { player: player.id, round: room.index, token, question, raw };
+  return true;
+}
+
+function storeGuess(room, player, raw, label, adjudicated = false) {
+  room.guesses[player.id] = { raw, label, ...(adjudicated ? { adjudicated } : {}) };
+  finishRoundIfReady(room);
+  if (room.phase === 'open') save(room);
+}
+
+function resolveGuess(room, player, question, raw, verdict, res) {
+  const answer = verdict.verdict === 'accept' ? clean(verdict.label, 80) : '';
+  if (normalize(answer)) {
+    storeGuess(room, player, raw, findAnswer(question, answer).match || answer, true);
+    return json(res, snapshot(room, player));
+  }
+  finishRoundIfReady(room);
+  if (room.phase !== 'open') return json(res, snapshot(room, player));
+  const error = verdict.verdict === 'reject' ? 'That doesn’t fit this prompt. Try another.' :
+    'Couldn’t verify that one. Try another answer.';
+  return json(res, { error, suggestions: [] }, 422);
 }
 
 function requireThat(condition, message, status = 400) {
@@ -496,41 +539,27 @@ async function handleAPI(req, res, url) {
     requireThat(room.players.length >= 2, 'Invite at least one more player.', 409);
     start(room);
   } else if (action === 'guess') {
-    requireThat(room.phase === 'open' && room.closes > Date.now(), 'The round has closed.', 409);
     requireThat(input.round === room.index, 'That guess belongs to a previous round.', 409);
-    if (!room.guesses[player.id]) {
-      requireThat(!guessChecks.get(room.code)?.pending.has(player.id), 'Your answer is still being checked.', 409);
-      const raw = clean(input.answer, 80);
-      requireThat(raw && normalize(raw), 'Type an answer before locking in.');
-      const question = activeQuestion(room);
-      const { match: known, suggestions } = findAnswer(question, raw);
-      let label = known;
-      let adjudicated = false;
-      const forReview = room.mode === 'room' && input.review === true;
-      if (!label && !forReview && suggestions.length) {
-        return json(res, {
-          error: 'Check the spelling.',
-          suggestions,
-        }, 422);
-      }
-      if (!label && !forReview) {
-        const verdict = await checkUnfamiliarGuess(room, player, question, raw);
-        const confirmed = verdict.verdict === 'accept' ? clean(verdict.label, 80) : '';
-        if (normalize(confirmed)) {
-          label = findAnswer(question, confirmed).match || confirmed;
-          adjudicated = true;
-        } else {
-          finishRoundIfReady(room);
-          if (room.phase !== 'open') return json(res, snapshot(room, player));
-          const error = verdict.verdict === 'reject' ? 'That doesn’t fit this prompt. Try another.' :
-            'Couldn’t verify that one. Try another answer.';
-          return json(res, { error, suggestions: [] }, 422);
-        }
-      }
-      room.guesses[player.id] = { raw, label, ...(adjudicated ? { adjudicated } : {}) };
-      finishRoundIfReady(room);
-      if (room.phase === 'open') save(room);
+    if (room.guesses[player.id]) return json(res, snapshot(room, player));
+    requireThat(room.phase === 'open' && room.closes > Date.now(), 'The round has closed.', 409);
+    requireThat(!awaitingGuess(room, player.id), 'Your answer is still being checked.', 409);
+    const raw = clean(input.answer, 80);
+    requireThat(raw && normalize(raw), 'Type an answer before locking in.');
+    const question = activeQuestion(room);
+    const { match: known, suggestions } = findAnswer(question, raw);
+    const forReview = room.mode === 'room' && input.review === true;
+    if (!known && !forReview && suggestions.length) {
+      return json(res, {
+        error: 'Check the spelling.',
+        suggestions,
+      }, 422);
     }
+    if (!known && !forReview) {
+      if (hosted && reserveGuess(room, player, question, raw)) return;
+      const verdict = hosted ? { verdict: 'unavailable' } : await checkUnfamiliarGuess(room, player, question, raw);
+      return resolveGuess(room, player, question, raw, verdict, res);
+    }
+    storeGuess(room, player, raw, known);
   } else if (action === 'review') {
     requireThat(host && room.mode === 'room' && room.phase === 'reveal', 'Only the host can review this round.', 409);
     requireThat(input.round === room.index, 'That guess belongs to a previous round.', 409);
@@ -574,16 +603,33 @@ async function hostedAPI(req, res, url) {
   if (!post && !code) return handleAPI(req, res, url);
   if (!post) {
     const room = await cloud.room(code);
-    const needsReveal = !url.pathname.endsWith('/invite') && room?.phase === 'open' && room.closes <= Date.now();
+    const needsReveal = !url.pathname.endsWith('/invite') && expiredRound(room);
     if (!needsReveal) return requestRoom.run({ room }, () => handleAPI(req, res, url));
   }
-  const modelAction = post && url.pathname.endsWith('/guess');
-  const modelBudget = !modelAction || !modelReady || await cloud.limit('model-actions', 600);
-  const response = await cloud.withRoom(code, async (changes) => {
-    changes.modelBudget = modelBudget;
+  const { response, validation } = await cloud.withRoom(code, async (changes) => {
     await requestRoom.run(changes, () => handleAPI(req, res, url));
-    return changes.response;
+    return changes;
   });
+  if (validation) {
+    let verdict = { verdict: 'unavailable' };
+    try {
+      if (await cloud.limit('model-actions', 600)) verdict = await judgeGuess(validation.question, validation.raw);
+    } catch { /* A failed quota check leaves the player free to try a known answer. */ }
+    const checked = await cloud.withRoom(code, async (changes) => {
+      const { room } = changes;
+      const player = room?.players.find(({ id }) => id === validation.player);
+      requireThat(player, 'Room not found. Double-check the code.', 404);
+      await requestRoom.run(changes, () => {
+        if (room.phase !== 'open' || room.index !== validation.round ||
+          room.pendingGuesses?.[player.id]?.token !== validation.token) return json(res, snapshot(room, player));
+        delete room.pendingGuesses[player.id];
+        save(room);
+        return resolveGuess(room, player, validation.question, validation.raw, verdict, res);
+      });
+      return changes.response;
+    });
+    return json(res, checked.payload, checked.status);
+  }
   json(res, response.payload, response.status);
 }
 

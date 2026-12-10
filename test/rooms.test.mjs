@@ -107,6 +107,9 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
       round: index, review: index !== 0,
     });
     assert.equal(after.phase, 'reveal');
+    const replayed = await request(root + '/guess', guest.key, { answer: 'A different guess', round: index });
+    assert.equal(replayed.version, after.version);
+    assert.deepEqual(replayed.reveal.answers, after.reveal.answers);
     assert.equal(Object.hasOwn(after.reveal, 'bot'), false);
     assert.equal(after.reveal.answers.find(({ id }) => id === host.room.viewer.id).label, canonical);
     assert.equal(after.reveal.answers[0].rarity.sampleSize, 0);

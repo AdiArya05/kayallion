@@ -210,6 +210,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 }
 .panel[data-view='home'] .panel-body { text-align: center; }
 .panel[data-view='home'] h1 { font-size: clamp(3.1rem, 8vw, 6.2rem); }
+.home-subtitle { margin: -5px 0 12px; color: var(--cream); font-weight: 700; }
 .panel[data-view='home'] .kicker { justify-content: center; }
 .panel[data-view='home'] .desc { margin-inline: auto; }
 .panel[data-view='round'] {

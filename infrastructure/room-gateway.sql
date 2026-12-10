@@ -61,14 +61,15 @@ begin
     end loop;
     for ride in select value from jsonb_array_elements(payload->'completed') loop
       insert into sea_lion.runs (room, player, name, score, beat_bot, mode, finished, rule_version)
-      select room, player, name, score, beat_bot, mode, finished, rule_version
-      from jsonb_to_recordset(ride->'scores') as rows(
+      select records.room, records.player, records.name, records.score, records.beat_bot,
+        records.mode, records.finished, records.rule_version
+      from jsonb_to_recordset(ride->'scores') as records(
         room text, player uuid, name text, score int, beat_bot int, mode text, finished bigint, rule_version int
-      ) on conflict (room, player) do nothing;
+      ) on conflict on constraint runs_pkey do nothing;
       insert into sea_lion.answer_picks (room, question, player, answer)
-      select room, question, player, answer
-      from jsonb_to_recordset(ride->'picks') as rows(room text, question text, player uuid, answer text)
-      on conflict (room, question, player) do nothing;
+      select records.room, records.question, records.player, records.answer
+      from jsonb_to_recordset(ride->'picks') as records(room text, question text, player uuid, answer text)
+      on conflict on constraint answer_picks_pkey do nothing;
     end loop;
     return jsonb_build_object('committed', true);
   end if;

@@ -648,6 +648,24 @@ function soloName() {
   return name;
 }
 
+async function joinRoom(code, name) {
+  const pendingKey = 'sea-lion:joining:' + code;
+  const joinKey = sessionStorage.getItem(pendingKey) ||
+    Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  sessionStorage.setItem(pendingKey, joinKey);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await api('rooms/' + encodeURIComponent(code) + '/join', { data: { name, joinKey } });
+      sessionStorage.removeItem(pendingKey);
+      return response;
+    } catch (error) {
+      const retryable = !error.status || [429, 500, 502, 503, 504].includes(error.status);
+      if (!retryable || attempt >= 3) throw error;
+      await new Promise((done) => setTimeout(done, 420 * 2 ** attempt + Math.random() * 800));
+    }
+  }
+}
+
 async function copyInvite() {
   if (!invite) {
     message('The room code is ' + state.code + '.');
@@ -724,15 +742,21 @@ document.addEventListener('submit', async (event) => {
   localStorage.setItem('sea-lion-name', name);
   if (form.id === 'host-form') return create('room', name, button);
   if (form.id === 'join-form') {
-    if (button) button.disabled = true;
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Joining…';
+    }
     try {
       const code = String(values.get('code')).trim().toUpperCase();
-      const response = await api('rooms/' + encodeURIComponent(code) + '/join', { data: { name } });
+      const response = await joinRoom(code, name);
       connect(response.key, response.room);
     } catch (error) {
       message(error.message);
     } finally {
-      if (button?.isConnected) button.disabled = false;
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = 'Join room';
+      }
     }
   }
 });

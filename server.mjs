@@ -139,8 +139,14 @@ function clean(value, limit) {
   return String(value ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').trim().replace(/\s+/g, ' ').slice(0, limit);
 }
 
-function makePlayer(value, fallback) {
-  return { id: randomUUID(), key: randomBytes(24).toString('hex'), name: clean(value, 22) || fallback };
+function makePlayer(value, fallback, key = randomBytes(24).toString('hex')) {
+  return { id: randomUUID(), key, name: clean(value, 22) || fallback };
+}
+
+function findPlayer(room, key) {
+  if (typeof key !== 'string' || !/^[a-f0-9]{48}$/.test(key)) return;
+  const keyHash = hosted ? hash(key) : null;
+  return room.players.find((player) => player.key === key || (hosted && player.keyHash === keyHash));
 }
 
 function createRoom(mode, value) {
@@ -514,10 +520,14 @@ async function handleAPI(req, res, url, parsedBody) {
   if (!hosted && method === 'GET' && action === 'events') return stream(req, res, room);
   if (method === 'POST' && action === 'join') {
     const input = parsedBody || await body(req);
+    const joinKey = input.joinKey;
+    requireThat(joinKey === undefined || typeof joinKey === 'string' && /^[a-f0-9]{48}$/.test(joinKey), 'Invalid join key.');
+    const existing = findPlayer(room, joinKey);
+    if (existing) return json(res, { key: joinKey, room: snapshot(room, existing) }, 201);
     requireThat(room.mode === 'room', 'This is a solo run.', 409);
     requireThat(room.phase === 'lobby', 'This room has started. Ask the host for a fresh room.', 409);
     requireThat(room.players.length < playerLimit, 'That room is full.', 409);
-    const player = makePlayer(input.name, 'Guest ' + (room.players.length + 1));
+    const player = makePlayer(input.name, 'Guest ' + (room.players.length + 1), joinKey);
     requireThat(!room.players.some((p) => normalize(p.name) === normalize(player.name)),
       'That nickname is taken in this room.', 409);
     room.players.push(player);
@@ -526,8 +536,7 @@ async function handleAPI(req, res, url, parsedBody) {
   }
 
   const key = req.headers['x-player-key'];
-  const player = typeof key === 'string' && room.players.find((option) =>
-    option.key === key || hosted && option.keyHash === hash(key));
+  const player = findPlayer(room, key);
   requireThat(player, 'Join this room to play.', 401);
   if (method === 'GET' && !action) return json(res, snapshot(room, player));
   if (method === 'GET' && action === 'invite') {

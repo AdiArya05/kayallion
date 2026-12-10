@@ -64,7 +64,12 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
   assert.equal(config.rounds, 7);
   await request(root + '/start', host.key, {}, 409);
   await request(root, null, null, 401);
-  const guest = await request(root + '/join', null, { name: 'Kopi' }, 201);
+  const joinKey = 'ab12'.repeat(12);
+  const guest = await request(root + '/join', null, { name: 'Kopi', joinKey }, 201);
+  const guestRetry = await request(root + '/join', null, { name: 'Kopi', joinKey }, 201);
+  assert.equal(guestRetry.key, guest.key);
+  assert.equal(guestRetry.room.viewer.id, guest.room.viewer.id);
+  assert.equal(guestRetry.room.players.length, 2);
   await request(root + '/join', null, { name: 'kopi' }, 409);
 
   const events = await fetch(url + root + '/events');

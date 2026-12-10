@@ -2,6 +2,7 @@ const sources = {
   food: ['Singapore Tourism Board', 'https://www.visitsingapore.com/things-to-do/dining/local-food-and-drinks/'],
   hawkers: ['NEA hawker centre directory', 'https://www.nea.gov.sg/our-services/hawker-management/overview'],
   companies: ['National Library Board’s Startup Stories', 'https://reference.nlb.gov.sg/launch/stories/'],
+  supabaseOrigins: ['The Supabase founders on Y Combinator', 'https://www.ycombinator.com/library/qj-how-to-build-the-future-supabase'],
   trains: ['LTA rail network', 'https://www.lta.gov.sg/content/ltagov/en/getting_around/public_transport/rail_network.html'],
   monuments: ['URA National Monuments', 'https://www.ura.gov.sg/-/media/Corporate/Planning/Master-Plan/MP25WrittenStatement.pdf#page=23'],
   parks: ['NParks parks directory', 'https://www.nparks.gov.sg/visit/parks'],
@@ -86,11 +87,11 @@ export const questions = [
       'Holland Village Shopping Centre|holland village mall', 'One Holland Village|one holland', 'The Star Vista|star vista',
     ]),
   question('homegrown', 'business', 'Homegrown', 'Name a company founded in Singapore.',
-    'Born here counts. A later move to Singapore doesn’t.', 'A founding story and a headquarters address can tell two very different stories.', 'companies', [
+    'Any industry counts. Think of a business that started here.', 'Supabase’s co-founders started building the company from a corner of an office in Singapore.', 'supabaseOrigins', [
       'Singtel|Singapore Telecommunications', 'DBS|DBS Bank|Development Bank of Singapore', 'Carousell', 'Secretlab|Secret Lab', 'Shopee', 'Love, Bonito|Love Bonito', 'Ninja Van|Ninjavan', 'ShopBack|Shop Back', 'PatSnap|Pat Snap', 'PropertyGuru|Property Guru', 'Nium|InstaReM', 'Hegen', 'Osim|OSIM International', 'Banyan Tree|Banyan Group|Banyan Tree Holdings', 'BreadTalk|Bread Talk', 'Charles & Keith|Charles and Keith',
       'Zouk', 'Old Chang Kee|OCK',
       'Ya Kun Kaya Toast|Ya Kun|Yakun', 'TWG Tea|TWG', 'The Soup Spoon|Soup Spoon', 'Golden Gate Ventures|GGV Singapore', 'Carro', 'Endowus', 'OCBC|OCBC Bank|Oversea Chinese Banking Corporation', 'UOB|United Overseas Bank', 'Singapore Airlines|SIA|SQ', 'Singapore Technologies Engineering|ST Engineering', 'Creative Technology|Creative Labs', 'FairPrice|FairPrice Group|NTUC FairPrice', 'Mediacorp|MediaCorp', 'Wilmar International|Wilmar', 'ComfortDelGro|Comfort Del Gro', 'CapitaLand|Capita Land', 'Singapore Post|SingPost',
-      'YouTrip|You Trip', 'Validus', 'Sleek', 'Mighty Jaxx|MightyJaxx', 'Castlery', '99.co|99co',
+      'YouTrip|You Trip', 'Validus', 'Sleek', 'Mighty Jaxx|MightyJaxx', 'Castlery', '99.co|99co', 'Supabase|Supabase Pte Ltd|Supabase Inc',
     ]),
   question('brands', 'business', 'Shopping bag archaeology', 'Name a footwear or fashion label that started in Singapore.',
     'One label. International stockists don’t change where it started.', 'Singapore fashion travels remarkably well for a country that dresses for air-conditioning.', 'companies', [

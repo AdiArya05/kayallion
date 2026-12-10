@@ -1,6 +1,6 @@
 # Sea Lion
 
-Sea Lion is a Singapore trivia game set in an exposed lift at Marina Bay Sands. Players start at the SkyPark and answer six questions about homegrown companies, food, places, customs, and civic history. The rarer the answer, the further the lift descends.
+Sea Lion is a Singapore trivia game set in an exposed lift at Marina Bay Sands. Players start at the SkyPark and answer seven questions about homegrown companies, food, places, and customs. The rarer the answer, the further the lift descends.
 
 ## Run locally
 
@@ -11,19 +11,19 @@ npm install
 npm start
 ```
 
-Open [Sea Lion](http://localhost:4173). **Play solo** starts immediately. To play together, select **Host a room** and share the room link or QR with people on the same Wi-Fi. The server prints its LAN address at startup. The leaderboard keeps separate solo and multiplayer records.
+Open [Sea Lion](http://localhost:4173). **Play solo** starts a personal-score run. To play together, select **Host a room** and share the room link or QR. The public version allows players to join from anywhere. For local play, the server prints a LAN address for players on the same Wi-Fi. The leaderboard keeps separate solo and multiplayer records.
 
-## OpenAI opponent
+## Answer checking
 
-To enable the OpenAI opponent, use a replacement project key configured privately as `OPENAI_API_KEY` in your environment or in the ignored `.env.local` file next to `package.json`. Restart the server after saving it. Use restricted local file permissions if saving it to disk. `OPENAI_MODEL` is optional and defaults to `gpt-5-mini`.
+To enable OpenAI checking for unfamiliar guesses, configure a project key as `OPENAI_API_KEY` in your environment or the ignored `.env.local` file. Restart the local server after saving it. `OPENAI_MODEL` is optional and defaults to `gpt-5-mini`.
 
-The server sends the question and a verified shortlist to the [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create). The opponent locks in a pick before the round opens. The server also sends unfamiliar guesses to OpenAI for adjudication. The key stays on the server. House Bot plays when the key is unavailable or the opponent request fails. Set `SEA_LION_OPPONENT=house` to use the offline opponent and local answer bank.
+The server sends unfamiliar guesses and the relevant question to the [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) for answer checking. Known answers work with the local answer bank. Set `SEA_LION_ANSWER_CHECKS=local` to use the local bank exclusively.
 
 ## Answer matching and rarity
 
 Confirmed spellings and aliases resolve to the same answer. A likely correction fills the field for confirmation while the clock keeps running. A wrong guess leaves the round open. A room host can review an answer that needs a manual check.
 
-A correct answer earns two points, plus up to four for rarity. A correct answer nobody else in the room chose adds two more. An answer different from the bot’s pick adds one. Each correct answer moves the lift down two floors, plus two floors per rarity point, with a stop at Level 01. A missed answer leaves the lift at its current landing. Rarity starts from a curated estimate and shifts toward actual answer counts from completed rides. Duplicates in a live round also reduce that answer’s rarity. The estimate and previous pick counts are visible in the reveal.
+A correct answer earns two points, plus up to four for rarity. A correct answer nobody else in the room chose adds two more. Each correct answer moves the lift down two floors, plus two floors per rarity point, with a stop at Level 01. A missed answer leaves the lift at its current landing. Rarity starts from a curated estimate and shifts toward actual answer counts from completed rides. Duplicates in a live round also reduce that answer’s rarity. The estimate and previous pick counts are visible in the reveal.
 
 `PORT` changes the listening port. `SEA_LION_DATA_DIR` selects the SQLite location.
 

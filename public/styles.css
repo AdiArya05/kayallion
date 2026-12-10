@@ -68,7 +68,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 .sound-mark { margin-right: 5px; color: var(--lime); }
 .wrap[data-view='round'] .masthead { order: 1; min-height: 40px; }
 .footer { padding: 0 var(--gutter) max(8px, env(safe-area-inset-bottom)); order: 2; }
-#opponent-status { overflow-wrap: anywhere; }
 .stage { display: grid; position: relative; justify-items: center; min-width: 0; }
 .scene { position: fixed; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
 .scene::before {
@@ -90,6 +89,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
   transform: translateY(var(--camera-y, -5dvh)) scale(var(--zoom, 1.38));
   transform-origin: 50% 0;
 }
+.wrap:not([data-moving]) .camera { transition: transform 320ms cubic-bezier(.25,.8,.25,1); }
 .wrap[data-moving] .camera { will-change: transform; }
 .wrap[data-moving] .scene::after { opacity: .12; }
 .tower {
@@ -236,6 +236,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 .prompt-box .kicker::before { display: none; }
 .prompt-box .question { margin: 0; }
 .prompt-box .clue { margin: 12px 0 0; text-wrap: pretty; }
+.panel[data-view='round'] .prompt-box:not(.reveal-box) { transition: opacity 210ms ease, transform 210ms ease, visibility 210ms; }
+.wrap[data-answering] .prompt-box:not(.reveal-box) { opacity: 0; transform: translateY(-10px); visibility: hidden; }
 .answer-dock { width: 100%; align-self: end; margin-inline: auto; }
 .guess-note {
   justify-self: center; max-width: 100%; padding: 8px 12px; border: 1px solid #5b709b;
@@ -266,7 +268,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 .wrap[data-moving] .reveal-box { opacity: 0; transform: translateY(10px); }
 .wrap[data-moving] .reveal-dock { visibility: hidden; }
 .reveal-box .kicker { justify-content: flex-start; }
-.reveal-box .bot-line { margin-bottom: 0; }
 .reveal-details {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
   gap: 7px; align-items: end;
@@ -337,8 +338,9 @@ input::placeholder { color: #a296ad; opacity: 1; }
 .form-hint, .small, .status { font-size: 12px; line-height: 1.5; color: var(--muted); margin-bottom: 0; }
 .link { text-underline-offset: 3px; }
 .link:hover { color: var(--lime); }
-.invite { display: grid; grid-template-columns: 101px 1fr; gap: 15px; margin-block: 19px; align-items: center; }
-.qr { width: 101px; height: 101px; display: block; border-radius: 8px; background: var(--cream); image-rendering: crisp-edges; }
+.invite { display: grid; grid-template-columns: min(156px, 42%) 1fr; gap: 15px; margin-block: 19px; align-items: center; }
+.qr-link { display: block; }
+.qr { width: 100%; height: auto; aspect-ratio: 1; display: block; background: white; image-rendering: pixelated; }
 .room-code { margin: 0 0 4px; color: var(--lime); font: 28px/1.1 var(--mono); letter-spacing: .09em; }
 .shelf { padding: 12px; background: #0d152b; border: 1px solid var(--line); border-radius: 7px; }
 .roster { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; max-height: 110px; overflow-y: auto; }
@@ -366,7 +368,6 @@ input::placeholder { color: #a296ad; opacity: 1; }
 .result-hero[data-tier]:not(.missed) :is(h3, .score) { color: var(--tier-accent); }
 .result-hero.missed { background: #141e35; border-color: var(--line); }
 .result-hero.missed h3 { color: var(--soft); }
-.bot-line { font-size: 12px; margin-block: 8px; color: var(--warm); }
 .scroll-area { max-height: 175px; overflow: auto; scrollbar-width: thin; }
 .answer-list, .standings { list-style-type: none; padding: 0; margin: 6px 0 0; }
 .answer-list li, .standings li {

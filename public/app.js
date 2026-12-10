@@ -3,7 +3,22 @@ const panel = $('#panel');
 const dialog = $('#dialog');
 const toast = $('#toast');
 const roofFloor = 57;
-const localTiers = ['SG Starter', 'Steady Lah', 'Kaki Pick', 'Local Lobang', 'Deep Cut, Sia'];
+const tierNames = [
+  ['Confirm Got', 'Default Order', 'Everyone Also Know'],
+  ['Steady Lah', 'Can Make It', 'Got Standard'],
+  ['Wah, Can', 'Kaki Pick', 'Got Some Depth'],
+  ['Local Lobang', 'Power Sia', 'Wah, You Know This?'],
+  ['Deep Cut, Sia', 'Shifu Level', 'This One Also Know?'],
+];
+const missedLines = [
+  ['Wah, pai seh.', 'Can chope a table, cannot chope extra time.'],
+  ['Alamak, empty ah?', 'Even the MRT doors close faster than your answer.'],
+  ['Still thinking, is it?', 'The kopitiam uncle already closed shop, boss.'],
+  ['Lift stuck, sia.', 'Wait until the lift uncle also give up.'],
+  ['Gone already, lah.', 'Your answer taking the scenic route, is it?'],
+  ['Eh, where’s the answer?', 'You type with a tissue packet ah?'],
+  ['Aiyo, ran out of time.', 'Can take your own sweet time after the lift ride.'],
+];
 const pad = (value) => String(value).padStart(2, '0');
 const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -25,10 +40,10 @@ let checkingGuess = false;
 let liftPosition = roofFloor;
 let liftTarget = roofFloor;
 let liftFrame;
+let cameraPush = 0;
 let sound = localStorage.getItem('sea-lion-sound') === 'on';
 let audio;
 let recordsMode = 'solo';
-let opponentConfig;
 
 function roomFromURL() {
   return (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5);
@@ -100,11 +115,17 @@ function rider() {
   return state?.standings.find((row) => row.id === state.viewer.id);
 }
 
+function tierName(answer) {
+  const names = tierNames[answer?.rarity?.bonus ?? 0];
+  return names[Math.max(0, state.index) % names.length];
+}
+
 function placeCamera(position, push = 0) {
+  cameraPush = push;
   const progress = (roofFloor - position) / (roofFloor - 1);
-  const zoom = 1.38 + push * .14;
+  const zoom = 1.38 + push * .73;
   const carHeight = .192 + .552 * progress;
-  const screenHeight = .215 + .34 * progress;
+  const screenHeight = .215 + .34 * progress + push * .095;
   const camera = $('#camera');
   camera.style.setProperty('--zoom', zoom);
   camera.style.setProperty('--camera-y', (screenHeight - carHeight * zoom) * 100 + 'dvh');
@@ -113,10 +134,14 @@ function placeCamera(position, push = 0) {
 
 function artwork() {
   const destination = rider()?.floor ?? roofFloor;
-  if (destination === liftTarget) return;
+  const game = $('#game');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (destination === liftTarget) {
+    if (!game.dataset.moving) placeCamera(liftPosition, !reducedMotion && game.hasAttribute('data-answering') ? .38 : 0);
+    return;
+  }
   liftTarget = destination;
   cancelAnimationFrame(liftFrame);
-  const game = $('#game');
   const lift = $('#lift');
   const marker = $('#ruler-marker');
   const display = $('#floor');
@@ -126,7 +151,8 @@ function artwork() {
   const direction = destination > start ? 'up' : 'down';
   const stamp = $('#ride-stamp');
   const answer = state?.reveal?.answers.find(({ id }) => id === state.viewer.id);
-  const duration = Math.min(2800, 1050 + Math.abs(destination - start) * 130);
+  const duration = Math.min(3200, 1800 + Math.abs(destination - start) * 135);
+  const initialPush = cameraPush;
   let startTime;
 
   function move(position, push = 0) {
@@ -146,12 +172,12 @@ function artwork() {
     delete game.dataset.moving;
     stamp.hidden = true;
   }
-  if (!state || state.phase === 'lobby' || matchMedia('(prefers-reduced-motion: reduce)').matches) return arrive();
+  if (!state || state.phase === 'lobby' || reducedMotion) return arrive();
   game.dataset.moving = direction;
   stop.textContent = (direction === 'down' ? 'DESCENDING' : 'ASCENDING') + ' · L' + pad(destination);
   if (answer?.label) {
     $('#stamp-answer').textContent = answer.label;
-    $('#stamp-rarity').textContent = localTiers[answer.rarity?.bonus ?? 0] + ' · L' + pad(destination);
+    $('#stamp-rarity').textContent = tierName(answer) + ' · L' + pad(destination);
     stamp.dataset.tier = answer.rarity?.bonus ?? 0;
     stamp.hidden = false;
   }
@@ -163,8 +189,11 @@ function artwork() {
       beep('lift');
       return;
     }
-    const eased = elapsed * elapsed * (3 - 2 * elapsed);
-    move(start + (destination - start) * eased, Math.sin(elapsed * Math.PI));
+    const travelProgress = Math.max(0, Math.min(1, (elapsed - .13) / .74));
+    const eased = travelProgress * travelProgress * (3 - 2 * travelProgress);
+    const zoomIn = Math.sin(Math.PI / 2 * Math.min(1, elapsed / .23));
+    const zoomOut = Math.cos(Math.PI / 2 * Math.max(0, (elapsed - .68) / .32));
+    move(start + (destination - start) * eased, (initialPush + (1 - initialPush) * zoomIn) * zoomOut);
     liftFrame = requestAnimationFrame(travel);
   }
   liftFrame = requestAnimationFrame(travel);
@@ -277,7 +306,7 @@ function formNickname(name, placeholder) {
 function home() {
   return `<p class="kicker">Singapore trivia</p>
     <h1>Sea Lion<span>.</span></h1>
-    <p class="desc">Six Singapore questions. The rarer your answer, the further your lift descends.</p>
+    <p class="desc">Seven Singapore questions. The rarer your answer, the further your lift descends.</p>
     <div class="actions">
       <button type="button" class="btn btn-primary btn-start" data-action="solo">Play solo <span aria-hidden="true">↘</span></button>
       <button type="button" class="btn btn-start" data-action="host-view">Host a room <span aria-hidden="true">+</span></button>
@@ -310,7 +339,7 @@ function lobby() {
     <h2>Doors are open.</h2>
     <p>Get everyone into the lift before you start.</p>
     <div class="invite">
-      ${invite ? `<img class="qr" src="${safe(invite.qr)}" width="101" height="101" alt="Scan to join room ${safe(state.code)}">` : '<div class="qr" aria-hidden="true"></div>'}
+      ${invite ? `<a class="qr-link" href="${safe(invite.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open invite for room ${safe(state.code)}"><img class="qr" src="${safe(invite.qr)}" width="156" height="156" alt="Scan to join room ${safe(state.code)}"></a>` : '<div class="qr" aria-hidden="true"></div>'}
       <div>
         <p class="room-code" aria-label="Room code ${safe(state.code)}">${safe(state.code)}</p>
         <p class="small">${state.transport === 'poll' ? 'Open the link or scan to join.' : 'For phones on the same Wi-Fi.'}</p>
@@ -363,10 +392,10 @@ function openRound() {
       <p class="clue">${safe(state.question.clue)}</p>
     </article>
     <div class="answer-dock">
-    ${waiting ? '<p class="dock-status">OpenAI is locking in its answer…</p>' :
+    ${waiting ? '<p class="dock-status">Opening the round…</p>' :
       `
       ${state.entry
-        ? `<p class="dock-status locked">Locked in “${safe(state.entry.raw)}”</p>`
+        ? `<p class="dock-status locked">Locked in “${safe(state.entry.raw)}” · Waiting for the room</p>`
         : `<form class="form" id="answer-form">
             ${correctionPanel()}
             <label class="sr-only" for="answer">Your answer</label>
@@ -388,8 +417,6 @@ function resultReason(answer) {
   if (answer.rarity) bits.push(answer.rarity.label + ' answer');
   if (answer.unique) bits.push('only you');
   if (answer.shared > 1) bits.push(answer.shared + ' picked this');
-  if (answer.beatBot) bits.push('stumped the bot');
-  else bits.push('matched the bot');
   return bits.join(' · ');
 }
 
@@ -398,28 +425,28 @@ function revealPanel() {
   const you = info.answers.find((row) => row.id === state.viewer.id);
   const ranked = [...info.answers].sort((a, b) => b.points - a.points);
   const tier = you?.rarity?.bonus ?? 0;
+  const missed = missedLines[state.index % missedLines.length];
   return `<article class="prompt-box reveal-box">
     <p class="kicker">${safe(state.question.category)} · Reveal</p>
-    <h2>${you?.label ? localTiers[tier] : you ? 'Hold the lift' : 'Time’s up'}</h2>
+    <h2>${you?.label ? tierName(you) : you ? 'Hold the lift' : missed[0]}</h2>
     <div class="result-hero ${you?.label ? '' : 'missed'}" data-tier="${tier}">
-      <div><h3>${safe(you?.label || you?.raw || 'No answer')}</h3><p class="small">${safe(resultReason(you))}</p></div>
+      <div><h3>${safe(you?.label || you?.raw || 'Time’s up')}</h3><p class="small">${safe(you ? resultReason(you) : missed[1])}</p></div>
       <div class="landing-score"><strong class="score">+${you?.points ?? 0}</strong><span>FLOOR ${pad(rider()?.floor ?? roofFloor)}</span></div>
     </div>
-    <p class="bot-line">${safe(info.bot.kind)} picked <strong>${safe(info.bot.label || info.bot.raw)}</strong>${info.bot.reason === 'unavailable' ? ' · OpenAI unavailable this round' : info.bot.label ? '' : ' · outside the answer bank'}</p>
     </article>
     <div class="answer-dock reveal-dock">
     <div class="reveal-details">
     <details class="game-details"><summary>Answer breakdown</summary>
     ${you?.rarity ? `<div class="score-notes">
       <span>+2 correct</span><span>+${you.rarity.bonus} rarity</span>
-      ${you.unique ? '<span>+2 only you</span>' : ''}${you.beatBot ? '<span>+1 beat the bot</span>' : ''}
+      ${you.unique ? '<span>+2 only you</span>' : ''}
     </div><p class="small rarity-note">${you.rarity.sampleSize ?
       `Picked ${you.rarity.observed} / ${you.rarity.sampleSize} times in earlier rides. This round’s picks also count.` :
       'Starting estimate adjusted by this round’s picks. Completed rides add real answer history.'}</p>` : ''}
     ${state.mode === 'room' ? `<div class="scroll-area shelf">
       <div class="row-head"><h3>Room answers</h3><span class="tag">${info.answers.length} / ${state.players.length}</span></div>
       ${ranked.length ? `<ul class="answer-list">${ranked.map((answer) =>
-        `<li><span><strong>${safe(answer.label || answer.raw)}</strong> <span class="small">${safe(answer.name)}${answer.label ? ' · ' + localTiers[answer.rarity?.bonus ?? 0] : ''}</span></span>
+        `<li><span><strong>${safe(answer.label || answer.raw)}</strong> <span class="small">${safe(answer.name)}${answer.label ? ' · ' + tierName(answer) : ''}</span></span>
           ${state.viewer.host && (!answer.label || answer.reviewed) ? `<button class="btn btn-sm manual" type="button" data-review="${safe(answer.id)}">${answer.reviewed ? 'Undo' : 'Review'}</button>` : ''}
           <span class="score">+${answer.points}</span></li>`).join('')}</ul>` : '<p class="small">Nobody locked in.</p>'}
     </div>` : ''}
@@ -438,7 +465,7 @@ function results() {
   const winner = state.standings[0];
   return `<p class="kicker">Floor ${pad(you.floor)} · Final standings</p>
     <h2>${state.mode === 'solo' ? 'End of the ride.' : state.standings.filter((row) => row.rank === 1).length > 1 ? 'It’s a tie.' : safe(winner.name) + ' wins.'}</h2>
-    <p>You landed at <strong>${landing(you.floor).toLowerCase()}</strong> with <strong>${you.score} points</strong> and stumped the bot ${you.beatBot} ${you.beatBot === 1 ? 'time' : 'times'}.</p>
+    <p>You landed at <strong>${landing(you.floor).toLowerCase()}</strong> with <strong>${you.score} points</strong>.</p>
     <div class="shelf scroll-area">${scoreboard()}</div>
     <details class="game-details"><summary>Your ride</summary><ul class="answer-list">${state.results.map((round) => {
       const entry = round.answers.find((answer) => answer.id === state.viewer.id);
@@ -460,7 +487,9 @@ function render() {
   const view = state ? state.phase === 'lobby' ? 'lobby' : state.phase === 'finished' ? 'results' : 'round' : screen;
   const viewKey = view + ':' + state?.phase + ':' + state?.index;
   const isNewView = lastUpdate !== viewKey;
-  $('#game').dataset.view = view;
+  const game = $('#game');
+  game.dataset.view = view;
+  game.toggleAttribute('data-answering', state?.phase === 'open' && Boolean(checkingGuess || state.entry));
   panel.dataset.view = view;
   const html = !state
     ? screen === 'home' ? home() : screen === 'loading' ? '<p class="kicker">Rooftop</p><h2>Calling the lift…</h2>' : entryPanel(screen === 'host')
@@ -477,7 +506,7 @@ function render() {
   const roomStatus = $('#footer-status');
   roomStatus.hidden = state?.mode !== 'room';
   roomStatus.textContent = state?.mode === 'room' ? 'ROOM ' + state.code : '';
-  updateOpponentStatus();
+  $('#game-mode').textContent = state?.mode === 'room' ? 'LIVE ROOM' : state?.mode === 'solo' ? 'SOLO RIDE' : '';
   const input = $('#answer');
   if (input && focused) {
     input.focus({ preventScroll: true });
@@ -509,11 +538,10 @@ function openDialog(title, html) {
 }
 
 function rules() {
-  openDialog('How to play', `<p>Six Singapore questions on the ride down. Lock in one answer each round before the clock runs out.</p>
-    <ul class="key-list"><li><strong>+2</strong> for a correct answer, plus up to <strong>+4</strong> for rarity.</li><li><strong>+2</strong> in a live room if nobody else picks your answer.</li><li><strong>+1</strong> if your correct answer differs from the bot’s pick.</li></ul>
+  openDialog('How to play', `<p>Seven Singapore questions on the ride down. Lock in one answer each round before the clock runs out.</p>
+    <ul class="key-list"><li><strong>+2</strong> for a correct answer, plus up to <strong>+4</strong> for rarity.</li><li><strong>+2</strong> in a live room if nobody else picks your answer.</li></ul>
     <p>Correct answers send your lift down 2–10 floors, depending on rarity. Rarity starts from a curated estimate and learns from the room’s picks and completed rides.</p>
-    <p>The OpenAI opponent locks in first when configured. House Bot keeps local games playable offline.</p>
-    <p>In live rooms, hosts can review a correct answer the bank missed. Exact score ties go to the player who stumped the bot more often.</p>
+    <p>In solo, go for your best score. In a live room, the highest score wins. Players on equal scores share a rank.</p>
     <button class="btn btn-primary" type="button" data-action="close">Got it</button>`);
 }
 
@@ -715,16 +743,6 @@ updateSound();
 placeCamera(roofFloor);
 setInterval(tick, 150);
 
-function updateOpponentStatus() {
-  if (!opponentConfig) return;
-  const { opponent, opponentStatus } = opponentConfig;
-  $('#opponent-status').textContent = state?.phase === 'preparing' ? 'OpenAI · choosing an answer' :
-    state?.opponent === 'OpenAI' && state.phase !== 'lobby' ? 'OpenAI opponent' :
-      opponentStatus === 'missing-key' ? 'House Bot · OpenAI key missing' :
-        opponentStatus === 'unavailable' || state?.opponent === 'House Bot' && opponent === 'OpenAI'
-          ? 'House Bot · OpenAI unavailable' :
-          opponentStatus === 'ready' ? 'OpenAI configured' : opponent;
-}
 
 const initialRoom = roomFromURL();
 if (initialRoom) {
@@ -742,7 +760,3 @@ if (initialRoom) {
   }
 }
 if (!state) render();
-void api('config').then((config) => {
-  opponentConfig = config;
-  updateOpponentStatus();
-}).catch(() => {});

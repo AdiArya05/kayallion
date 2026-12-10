@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import QRCode from 'qrcode';
 import { questions } from './questions.mjs';
 import { findAnswer, gradeRarity, normalize, rarityProfile } from './gameplay.mjs';
-import { openAIChoice, openAIJudge } from './opponent.mjs';
+import { openAIJudge } from './opponent.mjs';
 import { connectSupabase } from './supabase-store.mjs';
 
 const base = import.meta.dirname;
@@ -16,15 +16,16 @@ const assets = resolve(base, 'public');
 const data = process.env.SEA_LION_DATA_DIR || resolve(base, '.data');
 const openAIKey = process.env.OPENAI_API_KEY?.trim();
 const openAIModel = process.env.OPENAI_MODEL?.trim() || 'gpt-5-mini';
-const modelReady = Boolean(openAIKey && process.env.SEA_LION_OPPONENT !== 'house');
+const modelReady = Boolean(openAIKey && process.env.SEA_LION_ANSWER_CHECKS !== 'local' && process.env.SEA_LION_OPPONENT !== 'house');
 let modelBlockedUntil = 0;
 const roofFloor = 57;
+const scoringVersion = 3;
 const hosted = process.env.VERCEL === '1' || process.env.SEA_LION_HOSTED === '1';
 const requestRoom = new AsyncLocalStorage();
 const cloud = connectSupabase();
 const roundChoices = [
-  ['hawker-dishes'], ['kopitiam-drinks', 'desserts'], ['singapore-sights', 'green'],
-  ['malls', 'hawkers'], ['festivals', 'interchanges'], ['homegrown', 'islands'],
+  ['hawker-dishes'], ['homegrown'], ['kopitiam-drinks', 'desserts'], ['singapore-sights', 'green'],
+  ['malls', 'hawkers'], ['festivals', 'interchanges'], ['islands'],
 ];
 const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const roundMs = Number(process.env.SEA_LION_ROUND_MS) || 30_000;
@@ -145,19 +146,16 @@ function makePlayer(value, fallback) {
   return { id: randomUUID(), key: randomBytes(24).toString('hex'), name: clean(value, 22) || fallback };
 }
 
-async function createRoom(mode, value) {
+function createRoom(mode, value) {
   let code;
   do {
     code = Array.from({ length: 5 }, () => alphabet[randomInt(alphabet.length)]).join('');
   } while (active.has(code) || requestRoom.getStore()?.room?.code === code);
   const player = makePlayer(value, mode === 'solo' ? 'Player' : 'Host');
   const room = { code, mode, players: [player], host: player.id, phase: 'lobby', deck: [],
-    index: -1, guesses: {}, history: [], bot: null, version: 0, ruleVersion: 2, closes: null };
+    index: -1, guesses: {}, history: [], version: 0, ruleVersion: scoringVersion, closes: null };
   if (!hosted) active.set(code, room);
-  if (mode === 'solo') {
-    const ready = start(room);
-    if (hosted) await ready;
-  }
+  if (mode === 'solo') start(room);
   else save(room);
   return { room, player };
 }
@@ -200,8 +198,7 @@ function activeQuestion(room) {
   return routes.get(room.deck[room.index]);
 }
 
-function openRound(room, bot) {
-  room.bot = bot;
+function openRound(room) {
   room.phase = 'open';
   room.closes = Date.now() + roundMs;
   save(room);
@@ -212,50 +209,17 @@ function startRound(room) {
   room.index += 1;
   room.guesses = {};
   room.guessAttempts = {};
-  room.bot = null;
-  room.closes = null;
-  const question = activeQuestion(room);
-  const roll = randomInt(Math.min(6, question.answers.length));
-  const fallback = { raw: question.answers[roll].label, label: question.answers[roll].label, kind: 'House Bot' };
-  if (!modelAvailable()) {
-    const reason = !modelReady ? 'offline' : 'unavailable';
-    openRound(room, { ...fallback, reason });
-    return;
-  }
-
-  room.phase = 'preparing';
-  save(room);
-  const roundIndex = room.index;
-  const selection = question.answers.slice(0, 5);
-  const rest = question.answers.slice(5);
-  while (rest.length && selection.length < 9) {
-    selection.push(rest.splice(randomInt(rest.length), 1)[0]);
-  }
-  const options = selection.map(({ label }) => label);
-  return openAIChoice({
-    key: openAIKey, model: openAIModel, prompt: question.title + '\n' + question.clue, options, timeout: waitForBot,
-  }).then((label) => {
-    if (room.phase !== 'preparing' || room.index !== roundIndex) return;
-    openRound(room, label ? { raw: label, label, kind: 'OpenAI' } : { ...fallback, reason: 'unavailable' });
-  }).catch((error) => {
-    // Authentication failures and rate limits always leave a playable room. Avoid
-    // retrying them for every player or round, and never log a response or key.
-    if ([401, 403, 429].includes(error.status)) {
-      modelBlockedUntil = Date.now() + 60_000;
-      console.warn('OpenAI opponent paused, HTTP ' + error.status + '.');
-    }
-    if (room.phase === 'preparing' && room.index === roundIndex) openRound(room, { ...fallback, reason: 'unavailable' });
-  });
+  openRound(room);
 }
 
 function start(room) {
   room.deck = chooseDeck();
   room.index = -1;
   room.history = [];
-  return startRound(room);
+  startRound(room);
 }
 
-function scoreRound(round, playerCount, mode) {
+function scoreRound(round, room) {
   const counts = new Map();
   for (const guess of Object.values(round.guesses)) {
     if (guess.label) {
@@ -266,8 +230,8 @@ function scoreRound(round, playerCount, mode) {
   return Object.entries(round.guesses).map(([id, guess]) => {
     const key = normalize(guess.label);
     const shared = guess.label ? counts.get(key) : 0;
-    const unique = Boolean(shared === 1 && playerCount > 1 && mode === 'room');
-    const beatBot = Boolean(guess.label && key !== normalize(round.bot.label));
+    const unique = Boolean(shared === 1 && room.players.length > 1 && room.mode === 'room');
+    const beatBot = Boolean(room.ruleVersion < scoringVersion && round.bot?.label && guess.label && key !== normalize(round.bot.label));
     const rarity = guess.label ? gradeRarity(round.profile, key, counts) : null;
     return { id, ...guess, shared, unique, beatBot, rarity, drop: guess.label ? 2 + 2 * (rarity?.bonus ?? 0) : 0,
       points: Number(Boolean(guess.label)) * 2 + Number(unique) * 2 + Number(beatBot) + (rarity?.bonus || 0) };
@@ -277,7 +241,7 @@ function scoreRound(round, playerCount, mode) {
 function standings(room) {
   const rows = new Map(room.players.map(({ id, name }) => [id, { id, name, score: 0, beatBot: 0, unique: 0, floor: roofFloor }]));
   for (const round of room.history) {
-    for (const answer of scoreRound(round, room.players.length, room.mode)) {
+    for (const answer of scoreRound(round, room)) {
       const row = rows.get(answer.id);
       row.score += answer.points;
       row.beatBot += Number(answer.beatBot);
@@ -298,8 +262,10 @@ function reveal(room) {
   guessChecks.delete(room.code);
   const question = activeQuestion(room);
   const newKeys = Object.values(room.guesses).filter(({ adjudicated }) => adjudicated).map(({ label }) => normalize(label));
-  const profile = room.ruleVersion === 2 ? rarityProfile(question, popularityFor(question.id), newKeys) : null;
-  room.history.push({ question: question.id, guesses: room.guesses, bot: room.bot, profile });
+  const profile = room.ruleVersion >= 2 ? rarityProfile(question, popularityFor(question.id), newKeys) : null;
+  const round = { question: question.id, guesses: room.guesses, profile };
+  if (room.ruleVersion < scoringVersion && room.bot) round.bot = room.bot;
+  room.history.push(round);
   room.phase = 'reveal';
   room.closes = null;
   save(room);
@@ -344,15 +310,14 @@ function complete(room) {
 
 function revealState(room, round) {
   const question = routes.get(round.question);
-  const known = scoreRound(round, room.players.length, room.mode);
+  const known = scoreRound(round, room);
   const used = new Set(known.map((answer) => answer.label).filter(Boolean));
   return {
     title: question.title,
     note: question.note,
     source: question.source,
     examples: question.answers.filter((answer) => !used.has(answer.label)).slice(-5).map((answer) => answer.label),
-    bot: round.bot,
-    answers: known.map((answer) => ({ ...answer, name: room.players.find((player) => player.id === answer.id).name })),
+    answers: known.map(({ beatBot, ...answer }) => ({ ...answer, name: room.players.find((player) => player.id === answer.id).name })),
   };
 }
 
@@ -375,7 +340,6 @@ function snapshot(room, player) {
     closes: room.closes,
     now: Date.now(),
     duration: roundMs,
-    opponent: room.bot?.kind || (modelAvailable() ? 'OpenAI' : 'House Bot'),
     question: question && { title: question.title, category: question.category, clue: question.clue },
     reveal: room.phase === 'reveal' ? revealState(room, room.history.at(-1)) : null,
     results: room.phase === 'finished' ? room.history.map((round) => revealState(room, round)) : null,
@@ -385,13 +349,14 @@ function snapshot(room, player) {
 
 async function checkUnfamiliarGuess(room, player, question, raw) {
   if (!modelAvailable()) return { verdict: 'unavailable' };
-  if (hosted && (room.guessAttempts[player.id] || 0) >= 3) return { verdict: 'unavailable' };
+  if (hosted && (room.guessAttempts?.[player.id] || 0) >= 3) return { verdict: 'unavailable' };
   if (!guessChecks.has(room.code)) guessChecks.set(room.code, { pending: new Set(), attempts: new Map() });
   const { pending, attempts } = guessChecks.get(room.code);
   const previous = attempts.get(player.id) || 0;
   if (previous >= 3) return { verdict: 'unavailable' };
   attempts.set(player.id, previous + 1);
   if (hosted) {
+    room.guessAttempts ||= {};
     room.guessAttempts[player.id] = (room.guessAttempts[player.id] || 0) + 1;
     save(room);
   }
@@ -476,19 +441,17 @@ async function handleAPI(req, res, url) {
   if (method === 'GET' && path === '/api/config') {
     return json(res, {
       rounds: roundChoices.length,
-      opponent: modelAvailable() ? 'OpenAI' : 'House Bot',
-      opponentStatus: modelAvailable() ? 'ready' : modelReady ? 'unavailable' :
-        process.env.SEA_LION_OPPONENT === 'house' ? 'offline' : 'missing-key',
+      answerChecks: modelAvailable() ? 'openai' : 'local',
       storage: cloudOnline ? 'supabase' : 'local',
     });
   }
   if (method === 'GET' && path === '/api/records') {
     const mode = url.searchParams.get('mode') === 'room' ? 'room' : 'solo';
-    if (hosted) return json(res, await cloud.leaderboard(mode, 2));
-    const records = db.prepare('SELECT name, score, beat_bot AS beatBot, finished FROM runs WHERE mode = ? AND rule_version = 2 ORDER BY score DESC, beat_bot DESC, finished LIMIT 12').all(mode);
+    if (hosted) return json(res, await cloud.leaderboard(mode, scoringVersion));
+    const records = db.prepare('SELECT name, score, beat_bot AS beatBot, finished FROM runs WHERE mode = ? AND rule_version = ? ORDER BY score DESC, beat_bot DESC, finished LIMIT 12').all(mode, scoringVersion);
     if (cloudOnline) {
       try {
-        const hosted = await cloud.leaderboard(mode, 2);
+        const hosted = await cloud.leaderboard(mode, scoringVersion);
         const newLocal = records.filter((row) => !hosted.some((other) =>
           row.name === other.name && row.score === other.score && row.beatBot === other.beatBot && row.finished === other.finished));
         return json(res, [...hosted, ...newLocal].sort((a, b) => b.score - a.score || b.beatBot - a.beatBot || a.finished - b.finished).slice(0, 12));
@@ -498,7 +461,7 @@ async function handleAPI(req, res, url) {
   }
   if (method === 'POST' && path === '/api/rooms') {
     const input = await body(req);
-    const { room, player } = await createRoom(input.mode === 'solo' ? 'solo' : 'room', input.name);
+    const { room, player } = createRoom(input.mode === 'solo' ? 'solo' : 'room', input.name);
     return json(res, { key: player.key, room: snapshot(room, player) }, 201);
   }
 
@@ -529,7 +492,7 @@ async function handleAPI(req, res, url) {
   if (method === 'GET' && !action) return json(res, snapshot(room, player));
   if (method === 'GET' && action === 'invite') {
     const invite = inviteURL(req.headers.host || 'localhost:' + port, room.code);
-    const svg = await QRCode.toString(invite, { type: 'svg', margin: 2, color: { dark: '#2b2638', light: '#fff9e8' } });
+    const svg = await QRCode.toString(invite, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' });
     return json(res, { url: invite, qr: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') });
   }
   requireThat(method === 'POST', 'That action doesn’t exist.', 404);
@@ -538,8 +501,7 @@ async function handleAPI(req, res, url) {
   if (action === 'start') {
     requireThat(host && room.phase === 'lobby', 'Only the host can start this lobby.', 409);
     requireThat(room.players.length >= 2, 'Invite at least one more player.', 409);
-    const ready = start(room);
-    if (hosted) await ready;
+    start(room);
   } else if (action === 'guess') {
     requireThat(room.phase === 'open' && room.closes > Date.now(), 'The round has closed.', 409);
     requireThat(input.round === room.index, 'That guess belongs to a previous round.', 409);
@@ -595,14 +557,11 @@ async function handleAPI(req, res, url) {
     requireThat(host && room.phase === 'reveal' && input.round === room.index,
       'The next stop is already open or waiting for the host.', 409);
     if (room.index === room.deck.length - 1) complete(room);
-    else {
-      const ready = startRound(room);
-      if (hosted) await ready;
-    }
+    else startRound(room);
   } else if (action === 'rematch') {
     requireThat(host && room.phase === 'finished', 'Finish the current ride first.', 409);
     // Give each run a new code so historic scores are immutable.
-    const next = await createRoom(room.mode, player.name);
+    const next = createRoom(room.mode, player.name);
     return json(res, { key: next.player.key, room: snapshot(next.room, next.player) }, 201);
   } else {
     requireThat(false, 'That action doesn’t exist.', 404);
@@ -625,7 +584,7 @@ async function hostedAPI(req, res, url) {
     const needsReveal = !url.pathname.endsWith('/invite') && room?.phase === 'open' && room.closes <= Date.now();
     if (!needsReveal) return requestRoom.run({ room }, () => handleAPI(req, res, url));
   }
-  const modelAction = post && (url.pathname === '/api/rooms' || /\/(start|guess|advance|rematch)$/.test(url.pathname));
+  const modelAction = post && url.pathname.endsWith('/guess');
   const modelBudget = !modelAction || !modelReady || await cloud.limit('model-actions', 600);
   const response = await cloud.withRoom(code, async (changes) => {
     changes.modelBudget = modelBudget;
@@ -679,8 +638,7 @@ if (!hosted && cloud) {
 for (const room of active.values()) {
   if (room.phase === 'open') scheduleClose(room);
   else if (room.phase === 'preparing') {
-    const { label } = activeQuestion(room).answers[0];
-    openRound(room, { raw: label, label, kind: 'House Bot' });
+    openRound(room);
   }
 }
 if (!hosted || process.env.SEA_LION_HOSTED_PREVIEW === '1') {

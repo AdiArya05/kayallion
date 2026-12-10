@@ -59,7 +59,9 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
   const host = await request('rooms', null, { mode: 'room', name: 'Kaya' }, 201);
   const root = 'rooms/' + host.room.code;
   assert.equal(host.room.standings[0].floor, 57);
-  assert.equal((await request('config')).opponentStatus, 'offline');
+  const config = await request('config');
+  assert.equal(config.answerChecks, 'local');
+  assert.equal(config.rounds, 7);
   await request(root + '/start', host.key, {}, 409);
   await request(root, null, null, 401);
   const guest = await request(root + '/join', null, { name: 'Kopi' }, 201);
@@ -84,7 +86,7 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
   assert.deepEqual((await request(root, host.key)).submitted, []);
   for (let index = 0; index < round.roundCount; index++) {
     const bank = questions.find((entry) => entry.title === round.question.title);
-    const answer = bank.answers[0];
+    const answer = index === 1 ? bank.answers.find(({ label }) => label === 'Supabase') : bank.answers[0];
     const empty = 'A thing that definitely does not exist';
     await request(root + '/guess', guest.key, { answer: answer.label, round: index + 1 }, 409);
     const before = await request(root + '/guess', host.key, { answer: answer.label, round: index });
@@ -95,6 +97,8 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
       round: index, review: index !== 0,
     });
     assert.equal(after.phase, 'reveal');
+    assert.equal(Object.hasOwn(after.reveal, 'bot'), false);
+    if (index === 1) assert.equal(after.reveal.answers.find(({ id }) => id === host.room.viewer.id).label, 'Supabase');
     assert.equal(after.reveal.answers[0].rarity.sampleSize, 0);
     assert.equal(after.reveal.answers[0].shared, index === 0 ? 2 : 1);
     for (const player of after.standings) {
@@ -102,6 +106,7 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
       const answer = after.reveal.answers.find(({ id }) => id === player.id);
       const drop = answer.label ? 2 + 2 * answer.rarity.bonus : 0;
       assert.equal(answer.drop, drop);
+      assert.equal(answer.points, answer.label ? 2 + answer.rarity.bonus + 2 * Number(answer.unique) : 0);
       assert.equal(player.floor, Math.max(1, previousFloor - drop));
     }
     if (index === 1) {
@@ -114,7 +119,7 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
     round = await request(root + '/advance', host.key, { round: index });
   }
   assert.equal(round.phase, 'finished');
-  assert.equal(round.results.length, 6);
+  assert.equal(round.results.length, 7);
   const records = await request('records?mode=room');
   assert.equal(records.length, 2);
   assert.ok(records[0].score > 0);

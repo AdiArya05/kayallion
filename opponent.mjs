@@ -19,16 +19,6 @@ async function responseText({ key, model, timeout, request = fetch }, payload) {
     .filter((part) => part.type === 'output_text').map((part) => part.text).join('').trim();
 }
 
-export async function openAIChoice({ prompt, options, ...connection }) {
-  const digits = await responseText(connection, {
-    max_output_tokens: 28,
-    instructions: 'You are a trivia contestant. Choose the likely most popular correct answer from the verified choices. Return only its number.',
-    input: [prompt, ...options.map((choice, index) => (index + 1) + '. ' + choice)].join('\n'),
-  });
-  if (!/^\d{1,2}$/.test(digits || '')) return null;
-  return options[Number(digits) - 1] ?? null;
-}
-
 export async function openAIJudge({ question, answer, ...connection }) {
   const text = await responseText(connection, {
     max_output_tokens: 140,

@@ -1,5 +1,24 @@
 import { readFileSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
 import { Pool } from 'pg';
+
+function transientConnection(error) {
+  return ['53300', '57P03', '08006', '57P01', 'ECONNRESET', 'ETIMEDOUT'].includes(error.code) ||
+    /connection (?:timeout|terminated)|timeout exceeded when trying to connect/i.test(error.message);
+}
+
+async function retryConnection(work, shouldRetry = transientConnection) {
+  const deadline = Date.now() + 11_000;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      if (attempt >= 6 || !shouldRetry(error) || Date.now() >= deadline) throw error;
+      const delay = Math.min(2000, 180 * 2 ** attempt);
+      await setTimeout(delay + Math.random() * delay);
+    }
+  }
+}
 
 export function connectSupabase(env = process.env) {
   const { SEA_LION_SUPABASE_PROJECT: project, SEA_LION_DATABASE_HOST: host, SEA_LION_DATABASE_PASSWORD: password } = env;
@@ -13,7 +32,7 @@ export function connectSupabase(env = process.env) {
     password,
     ssl: { rejectUnauthorized: true, ca: readFileSync(new URL('./supabase-ca.pem', import.meta.url), 'utf8') },
     max: serverless ? 1 : 2,
-    connectionTimeoutMillis: 8000,
+    connectionTimeoutMillis: serverless ? 4000 : 6000,
     query_timeout: 10_000,
     idleTimeoutMillis: serverless ? 2000 : 10_000,
   });
@@ -33,20 +52,31 @@ export function connectSupabase(env = process.env) {
       on conflict (room, question, player) do nothing
     `, [JSON.stringify(picks)]);
   }
-  async function transaction(work) {
-    const client = await pool.connect();
-    try {
-      await client.query('begin');
-      await client.query("set local statement_timeout = '8s'");
-      const result = await work(client);
-      await client.query('commit');
-      return result;
-    } catch (error) {
-      await client.query('rollback').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+  function transaction(work) {
+    let commitStarted = false;
+    return retryConnection(async () => {
+      const client = await pool.connect();
+      let broken;
+      let began = false;
+      const onError = (error) => { broken = error; };
+      client.on('error', onError);
+      try {
+        await client.query('begin');
+        began = true;
+        await client.query("set local statement_timeout = '8s'");
+        const result = await work(client);
+        commitStarted = true;
+        await client.query('commit');
+        return result;
+      } catch (error) {
+        if (transientConnection(error)) broken ||= error;
+        if (began && !broken) await client.query('rollback').catch((rollbackError) => { broken = rollbackError; });
+        throw error;
+      } finally {
+        client.removeListener('error', onError);
+        client.release(broken);
+      }
+    }, (error) => !commitStarted && transientConnection(error));
   }
 
   async function room(client, code, lock = false) {
@@ -57,23 +87,23 @@ export function connectSupabase(env = process.env) {
     return rows[0]?.state;
   }
   return {
-    room: (code) => room(pool, code),
+    room: (code) => retryConnection(() => room(pool, code)),
     async roomVersion(code, playerHash) {
-      const { rows } = await pool.query(`
+      const { rows } = await retryConnection(() => pool.query(`
         select (state->>'version')::int as version, state->>'phase' as phase,
           (state->>'closes')::double precision as closes
         from sea_lion.rooms
         where code = $1 and updated_at >= now() - interval '14 days'
           and state->'players' @> jsonb_build_array(jsonb_build_object('keyHash', $2::text))
-      `, [code, playerHash]);
+      `, [code, playerHash]));
       return rows[0];
     },
     async limit(bucket, maximum) {
-      const { rowCount } = await pool.query(`
+      const { rowCount } = await retryConnection(() => pool.query(`
         insert into sea_lion.daily_limits (bucket, used) values ($1, 1)
         on conflict (bucket, day) do update set used = daily_limits.used + 1
         where daily_limits.used < $2
-      `, [bucket, maximum]);
+      `, [bucket, maximum]), (error) => error.code === '53300' || error.code === '57P03');
       return rowCount > 0;
     },
     async withRoom(code, work) {
@@ -93,18 +123,18 @@ export function connectSupabase(env = process.env) {
       });
     },
     async leaderboard(mode, ruleVersion) {
-      const { rows } = await pool.query(`
+      const { rows } = await retryConnection(() => pool.query(`
         select name, score, beat_bot as "beatBot", finished::double precision as finished
         from sea_lion.runs where mode = $1 and rule_version = $2
         order by score desc, beat_bot desc, finished limit 12
-      `, [mode, ruleVersion]);
+      `, [mode, ruleVersion]));
       return rows;
     },
     async popularity() {
-      const { rows } = await pool.query(`
+      const { rows } = await retryConnection(() => pool.query(`
         select question, answer, count(*)::int as picks
         from sea_lion.answer_picks group by question, answer
-      `);
+      `));
       return rows;
     },
     record: (ride) => transaction((client) => record(client, ride)),

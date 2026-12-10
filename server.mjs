@@ -475,7 +475,7 @@ function stream(req, res, room) {
   });
 }
 
-async function handleAPI(req, res, url) {
+async function handleAPI(req, res, url, parsedBody) {
   const method = req.method;
   const path = url.pathname;
   if (method === 'GET' && path === '/api/config') {
@@ -500,7 +500,7 @@ async function handleAPI(req, res, url) {
     return json(res, records);
   }
   if (method === 'POST' && path === '/api/rooms') {
-    const input = await body(req);
+    const input = parsedBody || await body(req);
     const { room, player } = createRoom(input.mode === 'solo' ? 'solo' : 'room', input.name);
     return json(res, { key: player.key, room: snapshot(room, player) }, 201);
   }
@@ -513,7 +513,7 @@ async function handleAPI(req, res, url) {
 
   if (!hosted && method === 'GET' && action === 'events') return stream(req, res, room);
   if (method === 'POST' && action === 'join') {
-    const input = await body(req);
+    const input = parsedBody || await body(req);
     requireThat(room.mode === 'room', 'This is a solo run.', 409);
     requireThat(room.phase === 'lobby', 'This room has started. Ask the host for a fresh room.', 409);
     requireThat(room.players.length < playerLimit, 'That room is full.', 409);
@@ -536,7 +536,7 @@ async function handleAPI(req, res, url) {
     return json(res, { url: invite, qr: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') });
   }
   requireThat(method === 'POST', 'That action doesn’t exist.', 404);
-  const input = await body(req);
+  const input = parsedBody || await body(req);
   const host = room.host === player.id;
   if (action === 'start') {
     requireThat(host && room.phase === 'lobby', 'Only the host can start this lobby.', 409);
@@ -599,6 +599,7 @@ async function hostedAPI(req, res, url) {
   requireThat(cloud, 'Hosted storage is unavailable.', 503);
   const code = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{5})(?:\/|$)/)?.[1];
   const post = req.method === 'POST';
+  const parsedBody = post ? await body(req) : undefined;
   if (post && url.pathname === '/api/rooms') {
     const address = req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress || 'unknown';
     requireThat(await cloud.limit('room:' + hash(String(address)), 24), 'Too many rooms created today. Join a room to keep playing.', 429);
@@ -623,7 +624,7 @@ async function hostedAPI(req, res, url) {
     if (!needsReveal) return requestRoom.run({ room }, () => handleAPI(req, res, url));
   }
   const { response, validation } = await cloud.withRoom(code, async (changes) => {
-    await requestRoom.run(changes, () => handleAPI(req, res, url));
+    await requestRoom.run(changes, () => handleAPI(req, res, url, parsedBody));
     return changes;
   });
   if (validation) {

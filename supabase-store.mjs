@@ -1,0 +1,99 @@
+import { readFileSync } from 'node:fs';
+import { Pool } from 'pg';
+
+export function connectSupabase(env = process.env) {
+  const { SEA_LION_SUPABASE_PROJECT: project, SEA_LION_DATABASE_HOST: host, SEA_LION_DATABASE_PASSWORD: password } = env;
+  if (!project || !host || !password) return null;
+  const pool = new Pool({
+    host,
+    database: 'postgres',
+    user: 'sea_lion_app.' + project,
+    password,
+    ssl: { rejectUnauthorized: true, ca: readFileSync(new URL('./supabase-ca.pem', import.meta.url), 'utf8') },
+    max: 2,
+    connectionTimeoutMillis: 5500,
+    statement_timeout: env.VERCEL || env.SEA_LION_HOSTED ? 10_000 : 2500,
+    idleTimeoutMillis: 10_000,
+  });
+  pool.on('error', () => console.warn('Supabase connection dropped. The next sync will retry.'));
+  async function record(client, { scores, picks }) {
+    await client.query(`
+      insert into sea_lion.runs (room, player, name, score, beat_bot, mode, finished, rule_version)
+      select room, player, name, score, beat_bot, mode, finished, rule_version
+      from jsonb_to_recordset($1::jsonb) as records(
+        room text, player uuid, name text, score integer, beat_bot integer, mode text, finished bigint, rule_version integer
+      ) on conflict (room, player) do nothing
+    `, [JSON.stringify(scores)]);
+    await client.query(`
+      insert into sea_lion.answer_picks (room, question, player, answer)
+      select room, question, player, answer
+      from jsonb_to_recordset($1::jsonb) as records(room text, question text, player uuid, answer text)
+      on conflict (room, question, player) do nothing
+    `, [JSON.stringify(picks)]);
+  }
+  async function transaction(work) {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const result = await work(client);
+      await client.query('commit');
+      return result;
+    } catch (error) {
+      await client.query('rollback').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function room(client, code, lock = false) {
+    const { rows } = await client.query(
+      'select state from sea_lion.rooms where code = $1 and updated_at >= now() - interval \'14 days\'' +
+      (lock ? ' for update' : ''), [code],
+    );
+    return rows[0]?.state;
+  }
+  return {
+    room: (code) => room(pool, code),
+    async limit(bucket, maximum) {
+      const { rowCount } = await pool.query(`
+        insert into sea_lion.daily_limits (bucket, used) values ($1, 1)
+        on conflict (bucket, day) do update set used = daily_limits.used + 1
+        where daily_limits.used < $2
+      `, [bucket, maximum]);
+      return rowCount > 0;
+    },
+    async withRoom(code, work) {
+      return transaction(async (client) => {
+        const existing = code ? await room(client, code, true) : null;
+        const changes = { room: existing, writes: new Map(), completed: [] };
+        const result = await work(changes);
+        for (const [key, state] of changes.writes) {
+          if (key === existing?.code) {
+            await client.query('update sea_lion.rooms set updated_at = now(), state = $2 where code = $1', [key, state]);
+          } else {
+            await client.query('insert into sea_lion.rooms (code, state) values ($1, $2)', [key, state]);
+          }
+        }
+        for (const ride of changes.completed) await record(client, ride);
+        return result;
+      });
+    },
+    async leaderboard(mode, ruleVersion) {
+      const { rows } = await pool.query(`
+        select name, score, beat_bot as "beatBot", finished::double precision as finished
+        from sea_lion.runs where mode = $1 and rule_version = $2
+        order by score desc, beat_bot desc, finished limit 12
+      `, [mode, ruleVersion]);
+      return rows;
+    },
+    async popularity() {
+      const { rows } = await pool.query(`
+        select question, answer, count(*)::int as picks
+        from sea_lion.answer_picks group by question, answer
+      `);
+      return rows;
+    },
+    record: (ride) => transaction((client) => record(client, ride)),
+  };
+}

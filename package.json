@@ -1,0 +1,17 @@
+{
+  "name": "sea-lion",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env.local server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "qrcode": "1.5.4"
+  }
+}

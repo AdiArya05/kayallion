@@ -1,0 +1,8 @@
+.env
+.env.*
+.data/
+node_modules/
+test/
+.git/
+public/assets/hotel-lift.png
+public/assets/marina-bay.png

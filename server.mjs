@@ -23,7 +23,7 @@ const scoringVersion = 3;
 const hosted = process.env.VERCEL === '1' || process.env.SEA_LION_HOSTED === '1';
 const requestRoom = new AsyncLocalStorage();
 const cloud = connectSupabase();
-const rideDeck = ['singapore-orders', 'east-west-line', 'malls', 'singlish', 'green', 'public-holidays', 'expressways'];
+const rideDeck = ['hawker-dishes', 'homegrown', 'malls', 'singlish', 'green', 'public-holidays', 'expressways'];
 const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const roundMs = Number(process.env.SEA_LION_ROUND_MS) || 30_000;
 const waitForBot = Number(process.env.SEA_LION_BOT_MS) || 6_500;
@@ -636,7 +636,7 @@ for (const room of active.values()) {
 }
 if (!hosted || process.env.SEA_LION_HOSTED_PREVIEW === '1') {
   createServer(handler).listen(port, '0.0.0.0', () => {
-    console.log('Kaya Liion  http://localhost:' + port);
+    console.log('kayallion  http://localhost:' + port);
     const lan = lanAddress();
     if (lan) console.log('Same Wi-Fi  http://' + lan + ':' + port);
   });

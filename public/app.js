@@ -305,7 +305,7 @@ function formNickname(name, placeholder) {
 
 function home() {
   return `<p class="kicker">Singapore trivia</p>
-    <h1>Kaya Liion<span>.</span></h1>
+    <h1>kayallion</h1>
     <p class="desc">Seven Singapore questions. The rarer your answer, the further your lift descends.</p>
     <div class="actions">
       <button type="button" class="btn btn-primary btn-start" data-action="solo">Play solo <span aria-hidden="true">↘</span></button>
@@ -324,7 +324,7 @@ function entryPanel(isHost) {
         <input class="code-input" id="room-code" name="code" maxlength="5" minlength="5" required autocomplete="off" spellcheck="false" value="${safe(code)}" placeholder="ABCDE"></div>`}
       ${formNickname(localStorage.getItem('sea-lion-name') || '', 'e.g. Kaya Toast')}
       <button class="btn btn-primary" type="submit">${isHost ? 'Create room' : 'Join room'}</button>
-      <button type="button" class="flat" data-action="back">Back to Kaya Liion</button>
+      <button type="button" class="flat" data-action="back">Back to kayallion</button>
     </form>`;
 }
 

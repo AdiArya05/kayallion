@@ -26,7 +26,7 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Server startup timed out')), 15_000);
       server.stdout.on('data', (chunk) => {
-        if (!chunk.toString().includes('Kaya Liion')) return;
+        if (!chunk.toString().includes('kayallion')) return;
         clearTimeout(timeout);
         resolve();
       });
@@ -85,8 +85,8 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
   assert.deepEqual(rejected.suggestions, []);
   assert.deepEqual((await request(root, host.key)).submitted, []);
   const chosen = [
-    ['singapore-orders', 'Hainanese chicken rice', 'Chicken rice'],
-    ['east-west-line', 'Changi Airport MRT', 'Changi Airport'],
+    ['hawker-dishes', 'Hainanese chicken rice', 'Chicken rice'],
+    ['homegrown', 'Supabase Pte Ltd', 'Supabase'],
     ['malls', 'JEM', 'JEM'],
     ['singlish', 'boh jio', 'Bo jio'],
     ['green', 'Bishan Park', 'Bishan-Ang Mo Kio Park'],

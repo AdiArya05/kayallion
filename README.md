@@ -1,6 +1,6 @@
-# Sea Lion
+# Kaya Liion
 
-Sea Lion is a Singapore trivia game set in an exposed lift at Marina Bay Sands. Players start at the SkyPark and answer seven questions about homegrown companies, food, places, and customs. The rarer the answer, the further the lift descends.
+Kaya Liion is a Singapore trivia game set in an exposed lift at Marina Bay Sands. Seven rounds cover food and drinks, the Green Line, malls, Singlish, parks, public holidays, and expressways. The rarer the answer, the further the lift descends.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-Open [Sea Lion](http://localhost:4173). **Play solo** starts a personal-score run. To play together, select **Host a room** and share the room link or QR. The public version allows players to join from anywhere. For local play, the server prints a LAN address for players on the same Wi-Fi. The leaderboard keeps separate solo and multiplayer records.
+Open [Kaya Liion](http://localhost:4173). **Play solo** starts a personal-score run. To play together, select **Host a room** and share the room link or QR. The public version allows players to join from anywhere. For local play, the server prints a LAN address for players on the same Wi-Fi. The leaderboard keeps separate solo and multiplayer records.
 
 ## Answer checking
 

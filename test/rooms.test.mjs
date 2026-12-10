@@ -26,7 +26,7 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Server startup timed out')), 15_000);
       server.stdout.on('data', (chunk) => {
-        if (!chunk.toString().includes('Sea Lion')) return;
+        if (!chunk.toString().includes('Kaya Liion')) return;
         clearTimeout(timeout);
         resolve();
       });
@@ -84,21 +84,31 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
   const rejected = await request(root + '/guess', host.key, { answer: 'A bicycle', round: 0 }, 422);
   assert.deepEqual(rejected.suggestions, []);
   assert.deepEqual((await request(root, host.key)).submitted, []);
+  const chosen = [
+    ['singapore-orders', 'Hainanese chicken rice', 'Chicken rice'],
+    ['east-west-line', 'Changi Airport MRT', 'Changi Airport'],
+    ['malls', 'JEM', 'JEM'],
+    ['singlish', 'boh jio', 'Bo jio'],
+    ['green', 'Bishan Park', 'Bishan-Ang Mo Kio Park'],
+    ['public-holidays', 'Diwali', 'Deepavali'],
+    ['expressways', 'PIE', 'Pan Island Expressway'],
+  ];
   for (let index = 0; index < round.roundCount; index++) {
-    const bank = questions.find((entry) => entry.title === round.question.title);
-    const answer = index === 1 ? bank.answers.find(({ label }) => label === 'Supabase') : bank.answers[0];
+    const [questionId, input, canonical] = chosen[index];
+    const bank = questions.find((entry) => entry.id === questionId);
+    assert.equal(round.question.title, bank.title);
     const empty = 'A thing that definitely does not exist';
-    await request(root + '/guess', guest.key, { answer: answer.label, round: index + 1 }, 409);
-    const before = await request(root + '/guess', host.key, { answer: answer.label, round: index });
+    await request(root + '/guess', guest.key, { answer: canonical, round: index + 1 }, 409);
+    const before = await request(root + '/guess', host.key, { answer: input, round: index });
     assert.equal(before.phase, 'open');
     assert.equal((await request(root, guest.key)).entry, null);
     const after = await request(root + '/guess', guest.key, {
-      answer: index === 0 ? answer.aliases[0] || answer.label.toUpperCase() : empty,
+      answer: index === 0 ? canonical : empty,
       round: index, review: index !== 0,
     });
     assert.equal(after.phase, 'reveal');
     assert.equal(Object.hasOwn(after.reveal, 'bot'), false);
-    if (index === 1) assert.equal(after.reveal.answers.find(({ id }) => id === host.room.viewer.id).label, 'Supabase');
+    assert.equal(after.reveal.answers.find(({ id }) => id === host.room.viewer.id).label, canonical);
     assert.equal(after.reveal.answers[0].rarity.sampleSize, 0);
     assert.equal(after.reveal.answers[0].shared, index === 0 ? 2 : 1);
     for (const player of after.standings) {
@@ -111,7 +121,7 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
     }
     if (index === 1) {
       assert.equal(after.reveal.answers.find((entry) => entry.id === guest.room.viewer.id).points, 0);
-      const review = { player: guest.room.viewer.id, round: index, label: answer.label };
+      const review = { player: guest.room.viewer.id, round: index, label: canonical };
       await request(root + '/review', guest.key, review, 409);
       const revised = await request(root + '/review', host.key, review);
       assert.equal(revised.reveal.answers.find((entry) => entry.id === guest.room.viewer.id).shared, 2);
@@ -133,7 +143,7 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
   const replayRoot = 'rooms/' + replay.room.code;
   const newGuest = await request(replayRoot + '/join', null, { name: 'Second' }, 201);
   await request(replayRoot + '/start', replay.key, {});
-  const example = questions.find((question) => question.id === 'hawker-dishes').answers[0].label;
+  const example = chosen[0][2];
   await request(replayRoot + '/guess', replay.key, { answer: example, round: 0 });
   const secondReveal = await request(replayRoot + '/guess', newGuest.key, { answer: example, round: 0 });
   assert.equal(secondReveal.reveal.answers[0].rarity.observed, 2);

@@ -23,10 +23,7 @@ const scoringVersion = 3;
 const hosted = process.env.VERCEL === '1' || process.env.SEA_LION_HOSTED === '1';
 const requestRoom = new AsyncLocalStorage();
 const cloud = connectSupabase();
-const roundChoices = [
-  ['hawker-dishes'], ['homegrown'], ['kopitiam-drinks', 'desserts'], ['singapore-sights', 'green'],
-  ['malls', 'hawkers'], ['festivals', 'interchanges'], ['islands'],
-];
+const rideDeck = ['singapore-orders', 'east-west-line', 'malls', 'singlish', 'green', 'public-holidays', 'expressways'];
 const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const roundMs = Number(process.env.SEA_LION_ROUND_MS) || 30_000;
 const waitForBot = Number(process.env.SEA_LION_BOT_MS) || 6_500;
@@ -160,10 +157,6 @@ function createRoom(mode, value) {
   return { room, player };
 }
 
-function chooseDeck() {
-  return roundChoices.map((choices) => choices[randomInt(choices.length)]);
-}
-
 function save(room) {
   room.version += 1;
   if (hosted) {
@@ -213,7 +206,7 @@ function startRound(room) {
 }
 
 function start(room) {
-  room.deck = chooseDeck();
+  room.deck = rideDeck;
   room.index = -1;
   room.history = [];
   startRound(room);
@@ -336,7 +329,7 @@ function snapshot(room, player) {
     submitted: Object.keys(room.guesses),
     entry: own ? { raw: own.raw } : null,
     index: room.index,
-    roundCount: room.deck.length || roundChoices.length,
+    roundCount: room.deck.length || rideDeck.length,
     closes: room.closes,
     now: Date.now(),
     duration: roundMs,
@@ -440,7 +433,7 @@ async function handleAPI(req, res, url) {
   const path = url.pathname;
   if (method === 'GET' && path === '/api/config') {
     return json(res, {
-      rounds: roundChoices.length,
+      rounds: rideDeck.length,
       answerChecks: modelAvailable() ? 'openai' : 'local',
       storage: cloudOnline ? 'supabase' : 'local',
     });
@@ -643,7 +636,7 @@ for (const room of active.values()) {
 }
 if (!hosted || process.env.SEA_LION_HOSTED_PREVIEW === '1') {
   createServer(handler).listen(port, '0.0.0.0', () => {
-    console.log('Sea Lion  http://localhost:' + port);
+    console.log('Kaya Liion  http://localhost:' + port);
     const lan = lanAddress();
     if (lan) console.log('Same Wi-Fi  http://' + lan + ':' + port);
   });

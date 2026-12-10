@@ -10,6 +10,9 @@ const sources = {
   history: ['Roots, National Heritage Board', 'https://www.roots.gov.sg/'],
   places: ['URA Master Plan', 'https://www.ura.gov.sg/Corporate/Planning/Master-Plan'],
   culture: ['Singapore Tourism Board calendar', 'https://www.visitsingapore.com/festivals-events-singapore/cultural-festivals/'],
+  singlish: ['National Library Board on Singaporean slang', 'https://biblioasia.nlb.gov.sg/all-sections/vol-7-issue-4-mar-2012-singapore-comic-books/'],
+  holidays: ['Ministry of Manpower public holidays', 'https://www.mom.gov.sg/employment-practices/public-holidays'],
+  expressways: ['LTA expressway directory', 'https://onemotoring.lta.gov.sg/content/onemotoring/home/driving/road_safety_and_vehicle_rules/driving-in-expressway-and-tunnel.html'],
   water: ['PUB Four National Taps', 'https://www.pub.gov.sg/Public/WaterLoop/OurWaterStory/FourNationalTaps'],
   coast: ['Singapore Land Authority OneMap', 'https://www.onemap.gov.sg/'],
 };
@@ -22,7 +25,7 @@ const question = (id, group, category, title, clue, note, source, entries) => ({
   }),
 });
 
-export const questions = [
+const catalog = [
   question('hawker-dishes', 'food', 'Makan', 'What would you order at a hawker centre?',
     'Name one dish you can buy at a Singapore hawker centre.', 'One hawker centre can cover breakfast, lunch and supper.', 'food', [
       'Chicken rice|hainanese chicken rice|chicken and rice|roast chicken rice|steamed chicken rice', 'Char kway teow|ckt|char kuay teow|char kuey teow|fried kway teow|char kway tiao',
@@ -151,6 +154,47 @@ export const questions = [
       'Coney Island|pulau serangoon', 'Pulau Brani|brani', 'Pulau Sebarok|sebarok',
       'Pulau Sudong|sudong', 'Pulau Pawai|pawai', 'Pulau Senang|senang', 'Pulau Seringat|seringat', 'Pulau Seletar|seletar island', 'Pedra Branca|pulau batu puteh',
     ]),
+  question('east-west-line', 'places', 'Green Line', 'Name an MRT station on the Green Line.',
+    'The East–West Line’s Changi Airport branch counts too.', 'The Green Line crosses Singapore from Pasir Ris to Tuas Link, with a branch to Changi Airport.', 'trains', [
+      'Tampines', 'Jurong East', 'City Hall', 'Bugis', 'Clementi', 'Bedok', 'Pasir Ris', 'Raffles Place', 'Paya Lebar', 'Tanjong Pagar|Tanjung Pagar',
+      'Outram Park|Outram', 'Tiong Bahru', 'Tanah Merah', 'Boon Lay', 'Changi Airport|Changi', 'Expo',
+      'Buona Vista|Buena Vista', 'Queenstown', 'Redhill|Red Hill', 'Kallang', 'Lavender', 'Simei', 'Commonwealth', 'Dover', 'Aljunied',
+      'Eunos', 'Kembangan', 'Pioneer', 'Lakeside', 'Chinese Garden|Chinese Gardens', 'Joo Koon', 'Tuas Link', 'Gul Circle', 'Tuas Crescent', 'Tuas West Road',
+    ].map((entry) => {
+      const [name] = entry.split('|');
+      return [entry, name + ' MRT', name + ' station', name + ' MRT station'].join('|');
+    })),
+  question('singlish', 'culture', 'Everyday Singlish', 'Name a Singlish word or phrase.',
+    'Slang, particles and expressions all count.', 'Singlish borrows from several languages, and a single particle can change the feel of a sentence.', 'singlish', [
+      'Lah|la', 'Shiok|syok', 'Kiasu|kia su', 'Alamak', 'Chope|chop seat|choping', 'Sian|sienz', 'Liao|liao already', 'Leh', 'Lor', 'Meh',
+      'Paiseh|pai seh|pai say|pai se', 'Wah|wa', 'Aiyo|aiyo yo|aiyah|aiya|aiyoh', 'Can lah|can can|can or not',
+      'Atas|so atas', 'Jialat|jia lat', 'Siao|xiao|siao ah', 'Kena|kena already', 'Sabo|sabotage lah', 'Kancheong|kan cheong|kanchiong|kan chiong',
+      'Bo jio|bojio|boh jio', 'Jio|jio me', 'Bo pian|bopian|boh pian|bo bian|no choice lor', 'Lobang|lo bang|lobangs',
+      'Boleh|can boleh', 'Kaypoh|kay poh|kepo|kaypo|keh poh', 'Kiasi|kia si', 'Sotong|blur sotong|blur like sotong',
+      'Steady lah|solid lah|steady pom pi pi', 'Heng|heng ah|heng lah', 'Swee|swee lah', 'Confirm plus chop|confirm and chop',
+      'Onz|on lah|on ah', 'Tapau|da bao|dabao|ta bao|tar pau|tah pau', 'Makan|makan already', 'Ang moh|ang mo', 'Kaki|kopi kaki',
+      'Abuden|ah bu den|abu den|ah then', 'Own time own target|otot', 'Walao|wa lao|wah lao|walao eh|wah lao eh', 'No horse run',
+      'Catch no ball', 'Gong gong|gonggong', 'Simi|simi sai', 'Huat ah|huat lah|huat', 'Mah', 'Hor', 'Ah', 'Sia|sia lah',
+      'Jiak ba buay|jiak ba buey', 'Jiak kantang|jiak kentang', 'Mai tu liao|mai tu leow', 'Yaya papaya|yaya',
+      'Kam cheng', 'Agak-agak|agak agak|agar agar', 'Ulu|ulu place', 'Abang', 'Tahan|cannot tahan', 'Koyak',
+      'Orh|oh hor', 'Cheem|chim|cheem sia', 'Gahmen|garment', 'Hoseh|ho seh|ho say', 'Kiam siap|kiam siak',
+      'Buay tahan|buey tahan|beh tahan', 'Sian half|sian half diao', 'Siasuay|sia suay|sia sway',
+    ]),
+  question('public-holidays', 'culture', 'Day off', 'Name a public holiday in Singapore.',
+    'Give the name of a recurring gazetted holiday.', 'Chinese New Year is one named holiday with two gazetted days.', 'holidays', [
+      'National Day|singapore national day|ndp|9 august|august 9', 'Chinese New Year|lunar new year|cny|chinese new year day 1|chinese new year day 2|cny day 1|cny day 2',
+      'Christmas Day|christmas|xmas', 'New Year’s Day|new year day|new year|new years day|january 1|1 january',
+      'Deepavali|diwali|divali', 'Hari Raya Puasa|hari raya|hari raya aidilfitri|eid al fitr|eid ul fitr|aidilfitri',
+      'Labour Day|labor day|may day|1 may|may 1', 'Good Friday', 'Vesak Day|vesak|wesak|buddha day',
+      'Hari Raya Haji|hari raya aidiladha|hari raya korban|eid al adha|eid ul adha|aidiladha',
+    ]),
+  question('expressways', 'places', 'On the road', 'Name an expressway in Singapore.',
+    'Its official abbreviation works too.', 'East Coast Parkway is part of the expressway network.', 'expressways', [
+      'Pan Island Expressway|PIE|Pan Island', 'Central Expressway|CTE', 'East Coast Parkway|ECP|East Coast Expressway',
+      'Ayer Rajah Expressway|AYE|Ayer Rajah', 'Kallang–Paya Lebar Expressway|KPE|Kallang Paya Lebar|Kallang-Paya Lebar',
+      'Marina Coastal Expressway|MCE|Marina Coastal', 'Tampines Expressway|TPE', 'Bukit Timah Expressway|BKE',
+      'Seletar Expressway|SLE', 'Kranji Expressway|KJE',
+    ]),
   question('monuments', 'heritage', 'Built to remember', 'Name a gazetted National Monument in Singapore.',
     'Official designation matters here. Famous and old is a good start.', 'These places tell very different stories about the same city.', 'monuments', [
       'Raffles Hotel', 'Sultan Mosque|masjid sultan', 'Thian Hock Keng|thian hock keng temple', 'Sri Mariamman Temple', 'St Andrew’s Cathedral|st andrews cathedral|saint andrews cathedral',
@@ -208,3 +252,26 @@ export const questions = [
       'Sungei Buloh Wetland Reserve|sungei buloh|sungei buloh nature reserve|sbwr',
     ]),
 ];
+
+const orders = question('singapore-orders', 'food', 'Makan', 'What would you order in Singapore?',
+  'Name one specific food or drink you can order here.', 'From kopi at the kopitiam to bubble tea at the mall, there’s always another order.', 'food', [
+    'Bubble tea|boba|pearl milk tea|boba tea|brown sugar bubble tea', 'Ramen|japanese ramen|tonkotsu ramen', 'Sushi|nigiri|maki',
+    'Chicken burger|fried chicken burger', 'Burger|beef burger|cheeseburger', 'Fried chicken|fried chicken wings', 'Pizza|margherita pizza|pepperoni pizza',
+    'Chicken nuggets|nuggets', 'French fries|fries|chips', 'Pho|vietnamese pho|phở', 'Pad Thai|phad thai',
+    'Dim sum|dimsum', 'Char siu bao|char siew bao|bbq pork bun', 'Xiao long bao|soup dumpling|xlb', 'Har gow|har gao|prawn dumplings',
+    'Siew mai|siu mai|shumai', 'Tom yum soup|tom yum|tom yam', 'Hotpot|hot pot|steamboat', 'Mala xiang guo|mala hotpot|mala dry pot|ml xg',
+    'Bibimbap|bibimbab', 'Kimchi fried rice|kimchi rice', 'Korean fried chicken|kfc korean', 'Pasta|spaghetti|spaghetti bolognese',
+    'Carbonara|spaghetti carbonara', 'Fish curry|curry fish', 'Butter chicken|murgh makhani', 'Naan|garlic naan|butter naan',
+    'Masala dosa|masala thosai|thosai|dosa|dosai', 'Idli|idly', 'Poha', 'Tandoori chicken', 'Palak paneer|saag paneer',
+    'Pandan waffles|pandan waffle', 'Ice cream|gelato|ice cream cone', 'Ice cream sandwich|ice cream with bread',
+    'Croissant|butter croissant', 'Avocado toast|avocado on toast', 'Pancakes|hotcakes', 'Waffles|waffle',
+    'Iced latte|ice latte', 'Latte|cafe latte', 'Matcha latte|iced matcha latte', 'Flat white', 'Cappuccino', 'Americano',
+    'Espresso', 'Lemonade', 'Hot chocolate|iced chocolate', 'Sparkling water|soda water', 'Thai milk tea|cha yen',
+  ]);
+const familiarOrders = new Set(['Chicken rice', 'Roti prata', 'Laksa', 'Bubble tea', 'Kopi', 'Nasi lemak', 'Char kway teow', 'Satay']);
+const orderAnswers = [
+  ...catalog.filter(({ id }) => id === 'hawker-dishes' || id === 'kopitiam-drinks').flatMap(({ answers }) => answers),
+  ...orders.answers,
+].sort((a, b) => Number(familiarOrders.has(b.label)) - Number(familiarOrders.has(a.label)));
+
+export const questions = [...catalog, { ...orders, answers: orderAnswers }];

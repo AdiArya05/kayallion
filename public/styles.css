@@ -209,6 +209,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
   background: linear-gradient(145deg, #101a37f5, #080e24f5); box-shadow: 0 16px 54px #0407188c;
 }
 .panel[data-view='home'] .panel-body { text-align: center; }
+.panel[data-view='home'] h1 { font-size: clamp(3.1rem, 8vw, 6.2rem); }
 .panel[data-view='home'] .kicker { justify-content: center; }
 .panel[data-view='home'] .desc { margin-inline: auto; }
 .panel[data-view='round'] {

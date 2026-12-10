@@ -159,4 +159,13 @@ test('room scoring, live updates, persistence, and solo expiry', async (context)
   assert.equal(expired.phase, 'reveal');
   assert.deepEqual(expired.reveal.answers, []);
   assert.equal(expired.standings[0].floor, 57);
+
+  const crowd = await request('rooms', null, { mode: 'room', name: 'Crowd host' }, 201);
+  const crowdRoot = 'rooms/' + crowd.room.code;
+  assert.equal(crowd.room.playerLimit, 150);
+  const joined = await Promise.all(Array.from({ length: 149 }, (_, index) =>
+    request(crowdRoot + '/join', null, { name: 'Guest ' + (index + 1) }, 201)));
+  assert.equal(new Set(joined.map(({ room }) => room.viewer.id)).size, 149);
+  assert.equal((await request(crowdRoot, crowd.key)).players.length, 150);
+  await request(crowdRoot + '/join', null, { name: 'Extra guest' }, 409);
 });

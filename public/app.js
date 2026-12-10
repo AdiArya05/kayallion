@@ -60,6 +60,7 @@ async function api(path, options = {}) {
     body: options.data ? JSON.stringify(options.data) : undefined,
     cache: 'no-store',
   });
+  if (response.status === 204) return null;
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error || 'The lift stalled. Try once more.'), { status: response.status, suggestions: data.suggestions });
   return data;
@@ -245,8 +246,9 @@ async function refresh(current = session) {
   if (!current || refreshing === current) return;
   refreshing = current;
   try {
-    const next = await api('rooms/' + current.code, { session: current });
-    if (session === current) receive(next);
+    const version = state?.code === current.code && state.transport === 'poll' ? '?since=' + state.version : '';
+    const next = await api('rooms/' + current.code + version, { session: current });
+    if (next && session === current) receive(next);
   } catch (error) {
     if (session !== current) return;
     if (error.status === 401 || error.status === 404) {
@@ -280,9 +282,15 @@ function connect(key, next) {
   if (next.mode === 'room') nav(current.code);
   receive(next);
   if (next.transport === 'poll') {
-    reconnect = setInterval(() => {
-      if (state?.phase !== 'finished' && !document.hidden) void refresh(current);
-    }, 1800 + Math.random() * 500);
+    const poll = async () => {
+      if (session !== current || state?.phase === 'finished') return;
+      if (!document.hidden) await refresh(current);
+      if (session === current) {
+        const base = state?.players.length >= 50 ? 2600 : 1600;
+        reconnect = setTimeout(poll, base + Math.random() * 650);
+      }
+    };
+    reconnect = setTimeout(poll, 1200 + Math.random() * 650);
   } else {
     feed = new EventSource('/api/rooms/' + current.code + '/events');
     feed.addEventListener('change', () => { void refresh(current); });
@@ -352,7 +360,7 @@ function lobby() {
       </div>
     </div>
     <div class="shelf">
-      <div class="row-head"><h3>In the lift</h3><span class="tag">${state.players.length} / 40</span></div>
+      <div class="row-head"><h3>In the lift</h3><span class="tag">${state.players.length} / ${state.playerLimit}</span></div>
       ${roster()}
     </div>
     <div class="actions">

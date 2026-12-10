@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-Open [kayallion](http://localhost:4173). **Play solo** starts a personal-score run. To play together, select **Host a room** and share the room link or QR. The public version allows players to join from anywhere. For local play, the server prints a LAN address for players on the same Wi-Fi. The leaderboard keeps separate solo and multiplayer records.
+Open [kayallion](http://localhost:4173). **Play solo** starts a personal-score run. To play together, select **Host a room** and share the room link or QR. A room holds up to 150 people including its host. The public version allows players to join from anywhere. For local play, the server prints a LAN address for players on the same Wi-Fi. The leaderboard keeps separate solo and multiplayer records.
 
 ## Answer checking
 

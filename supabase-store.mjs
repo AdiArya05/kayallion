@@ -58,6 +58,16 @@ export function connectSupabase(env = process.env) {
   }
   return {
     room: (code) => room(pool, code),
+    async roomVersion(code, playerHash) {
+      const { rows } = await pool.query(`
+        select (state->>'version')::int as version, state->>'phase' as phase,
+          (state->>'closes')::double precision as closes
+        from sea_lion.rooms
+        where code = $1 and updated_at >= now() - interval '14 days'
+          and state->'players' @> jsonb_build_array(jsonb_build_object('keyHash', $2::text))
+      `, [code, playerHash]);
+      return rows[0];
+    },
     async limit(bucket, maximum) {
       const { rowCount } = await pool.query(`
         insert into sea_lion.daily_limits (bucket, used) values ($1, 1)

@@ -27,7 +27,7 @@ const rideDeck = ['hawker-dishes', 'homegrown', 'malls', 'singlish', 'green', 'p
 const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const roundMs = Number(process.env.SEA_LION_ROUND_MS) || 30_000;
 const waitForBot = Number(process.env.SEA_LION_BOT_MS) || 6_500;
-const playerLimit = 40;
+const playerLimit = 150;
 const port = Number(process.env.PORT) || 4173;
 const routes = new Map(questions.map((question) => [question.id, question]));
 const contentTypes = {
@@ -213,6 +213,7 @@ function startRound(room) {
   room.guesses = {};
   room.guessAttempts = {};
   room.pendingGuesses = {};
+  if (hosted) room.roundPopularity = popularityFor(activeQuestion(room).id);
   openRound(room);
 }
 
@@ -253,11 +254,13 @@ function standings(room) {
       row.floor = Math.max(1, row.floor - answer.drop);
     }
   }
-  return Array.from(rows.values()).sort((a, b) => b.score - a.score || b.beatBot - a.beatBot || a.name.localeCompare(b.name))
-    .map((row, index, ranked) => ({
-      ...row, rank: 1 + ranked.slice(0, index).filter((entry) =>
-        entry.score > row.score || entry.score === row.score && entry.beatBot > row.beatBot).length,
-    }));
+  const ranked = Array.from(rows.values()).sort((a, b) => b.score - a.score || b.beatBot - a.beatBot || a.name.localeCompare(b.name));
+  let rank = 0;
+  return ranked.map((row, index) => {
+    const previous = ranked[index - 1];
+    if (!previous || previous.score !== row.score || previous.beatBot !== row.beatBot) rank = index + 1;
+    return { ...row, rank };
+  });
 }
 
 function reveal(room) {
@@ -266,7 +269,7 @@ function reveal(room) {
   guessChecks.delete(room.code);
   const question = activeQuestion(room);
   const newKeys = Object.values(room.guesses).filter(({ adjudicated }) => adjudicated).map(({ label }) => normalize(label));
-  const profile = room.ruleVersion >= 2 ? rarityProfile(question, popularityFor(question.id), newKeys) : null;
+  const profile = room.ruleVersion >= 2 ? rarityProfile(question, room.roundPopularity || popularityFor(question.id), newKeys) : null;
   const round = { question: question.id, guesses: room.guesses, profile };
   if (room.ruleVersion < scoringVersion && room.bot) round.bot = room.bot;
   room.history.push(round);
@@ -334,6 +337,7 @@ function snapshot(room, player) {
     mode: room.mode,
     phase: room.phase,
     version: room.version,
+    playerLimit,
     transport: hosted ? 'poll' : 'events',
     viewer: { id: player.id, name: player.name, host: room.host === player.id },
     players: room.players.map(({ id, name }) => ({ id, name, host: id === room.host })),
@@ -599,9 +603,21 @@ async function hostedAPI(req, res, url) {
     const address = req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress || 'unknown';
     requireThat(await cloud.limit('room:' + hash(String(address)), 24), 'Too many rooms created today. Join a room to keep playing.', 429);
   }
-  if (Date.now() - lastCloudRead > 15000) await syncCloud();
+  const needsPopularity = url.pathname === '/api/config' || post && (
+    url.pathname === '/api/rooms' || /\/(start|advance|rematch)$/.test(url.pathname)
+  );
+  if (needsPopularity && Date.now() - lastCloudRead > 15000) await syncCloud();
   if (!post && !code) return handleAPI(req, res, url);
   if (!post) {
+    const version = url.searchParams.get('since');
+    const playerKey = req.headers['x-player-key'];
+    if (url.pathname === '/api/rooms/' + code && /^\d{1,10}$/.test(version || '') && typeof playerKey === 'string') {
+      const current = await cloud.roomVersion(code, hash(playerKey));
+      if (current?.version === Number(version) && (current.phase !== 'open' || current.closes > Date.now())) {
+        res.writeHead(204, { 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+    }
     const room = await cloud.room(code);
     const needsReveal = !url.pathname.endsWith('/invite') && expiredRound(room);
     if (!needsReveal) return requestRoom.run({ room }, () => handleAPI(req, res, url));

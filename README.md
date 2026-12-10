@@ -23,7 +23,7 @@ The server sends unfamiliar guesses and the relevant question to the [OpenAI Res
 
 Confirmed spellings and aliases resolve to the same answer. A likely correction fills the field for confirmation while the clock keeps running. A wrong guess leaves the round open. A room host can review an answer that needs a manual check.
 
-A correct answer earns two points, plus up to four for rarity. A correct answer nobody else in the room chose adds two more. Each correct answer moves the lift down two floors, plus two floors per rarity point, with a stop at Level 01. A missed answer leaves the lift at its current landing. Rarity starts from a curated estimate and shifts toward actual answer counts from completed rides. Duplicates in a live round also reduce that answer’s rarity. The estimate and previous pick counts are visible in the reveal.
+A correct answer earns two points, plus up to four for rarity. A correct answer nobody else in the room chose adds two more. Each correct answer moves the lift down two floors, plus two floors per rarity point, with a stop at Level 01. A missed answer leaves the lift at its current landing. Rarity starts from a curated estimate and shifts toward actual answer counts from completed rides. Selected deep cuts get the top rarity bonus when only one player names them. Shared answers are scored with the usual rarity rules.
 
 `PORT` changes the listening port. `SEA_LION_DATA_DIR` selects the SQLite location.
 

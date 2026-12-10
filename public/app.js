@@ -8,7 +8,7 @@ const tierNames = [
   ['Steady Lah', 'Can Make It', 'Got Standard'],
   ['Wah, Can', 'Kaki Pick', 'Got Some Depth'],
   ['Local Lobang', 'Power Sia', 'Wah, You Know This?'],
-  ['Deep Cut, Sia', 'Shifu Level', 'This One Also Know?'],
+  ['Deep Cut, Sia', 'Wah, This One Also Know Ah?', 'You Got Lobang, Sia'],
 ];
 const missedLines = [
   ['Wah, pai seh.', 'Can chope a table, cannot chope extra time.'],
@@ -440,7 +440,7 @@ function revealPanel() {
     ${you?.rarity ? `<div class="score-notes">
       <span>+2 correct</span><span>+${you.rarity.bonus} rarity</span>
       ${you.unique ? '<span>+2 only you</span>' : ''}
-    </div><p class="small rarity-note">${you.rarity.sampleSize ?
+    </div><p class="small rarity-note">${you.rarity.curated ? 'Curated deep cut.' : you.rarity.sampleSize ?
       `Picked ${you.rarity.observed} / ${you.rarity.sampleSize} times in earlier rides. This round’s picks also count.` :
       'Starting estimate adjusted by this round’s picks. Completed rides add real answer history.'}</p>` : ''}
     ${state.mode === 'room' ? `<div class="scroll-area shelf">

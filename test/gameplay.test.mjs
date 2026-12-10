@@ -26,6 +26,21 @@ test('rarity is driven by prior player counts and duplicates in the current room
   assert.equal(gradeRarity(profile, 'unknown', room), null);
 });
 
+test('curated deep cuts keep their bonus until someone else in the room picks them', () => {
+  const company = questions.find(({ id }) => id === 'homegrown');
+  const singlish = questions.find(({ id }) => id === 'singlish');
+  for (const [question, label] of [[company, 'Supabase'], [singlish, 'Jiak kantang']]) {
+    const key = normalize(label);
+    const profile = rarityProfile(question, [{ answer: key, picks: 1 }]);
+    const solo = gradeRarity(profile, key, new Map([[key, 1]]));
+    assert.equal(solo.label, 'Deep cut');
+    assert.equal(solo.bonus, 4);
+    assert.equal(solo.curated, true);
+    const shared = gradeRarity(profile, key, new Map([[key, 2]]));
+    assert.ok(shared.bonus < 4);
+  }
+});
+
 test('an unfamiliar answer is judged as data and can contribute to rarity', async () => {
   const bank = questions.find((question) => question.id === 'hawker-dishes');
   assert.equal(findAnswer(bank, 'Egg prata').match, 'Roti prata');

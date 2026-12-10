@@ -17,11 +17,11 @@ const sources = {
   coast: ['Singapore Land Authority OneMap', 'https://www.onemap.gov.sg/'],
 };
 
-const question = (id, group, category, title, clue, note, source, entries) => ({
+const question = (id, group, category, title, clue, note, source, entries, nicheAnswers = []) => ({
   id, group, category, title, clue, note, source: sources[source],
   answers: entries.map((entry) => {
     const [label, ...aliases] = entry.split('|');
-    return { label, aliases };
+    return { label, aliases, ...(nicheAnswers.includes(label) ? { niche: true } : {}) };
   }),
 });
 
@@ -95,7 +95,7 @@ const catalog = [
       'Zouk', 'Old Chang Kee|OCK',
       'Ya Kun Kaya Toast|Ya Kun|Yakun', 'TWG Tea|TWG', 'The Soup Spoon|Soup Spoon', 'Golden Gate Ventures|GGV Singapore', 'Carro', 'Endowus', 'OCBC|OCBC Bank|Oversea Chinese Banking Corporation', 'UOB|United Overseas Bank', 'Singapore Airlines|SIA|SQ', 'Singapore Technologies Engineering|ST Engineering', 'Creative Technology|Creative Labs', 'FairPrice|FairPrice Group|NTUC FairPrice', 'Mediacorp|MediaCorp', 'Wilmar International|Wilmar', 'ComfortDelGro|Comfort Del Gro', 'CapitaLand|Capita Land', 'Singapore Post|SingPost',
       'YouTrip|You Trip', 'Validus', 'Sleek', 'Mighty Jaxx|MightyJaxx', 'Castlery', '99.co|99co', 'Supabase|Supabase Pte Ltd|Supabase Inc',
-    ]),
+    ], ['Supabase']),
   question('brands', 'business', 'Shopping bag archaeology', 'Name a footwear or fashion label that started in Singapore.',
     'One label. International stockists don’t change where it started.', 'Singapore fashion travels remarkably well for a country that dresses for air-conditioning.', 'companies', [
       'Charles & Keith|Charles and Keith', 'Love, Bonito|Love Bonito', 'Beyond The Vines|BTV', 'The Editor’s Market|The Editors Market|Editors Market', 'Our Second Nature|OSN', 'In Good Company|IGC',
@@ -179,7 +179,7 @@ const catalog = [
       'Kam cheng', 'Agak-agak|agak agak|agar agar', 'Ulu|ulu place', 'Abang', 'Tahan|cannot tahan', 'Koyak',
       'Orh|oh hor', 'Cheem|chim|cheem sia', 'Gahmen|garment', 'Hoseh|ho seh|ho say', 'Kiam siap|kiam siak',
       'Buay tahan|buey tahan|beh tahan', 'Sian half|sian half diao', 'Siasuay|sia suay|sia sway',
-    ]),
+    ], ['Jiak kantang', 'Kam cheng', 'Mai tu liao']),
   question('public-holidays', 'culture', 'Day off', 'Name a public holiday in Singapore.',
     'Give the name of a recurring gazetted holiday.', 'Chinese New Year is one named holiday with two gazetted days.', 'holidays', [
       'National Day|singapore national day|ndp|9 august|august 9', 'Chinese New Year|lunar new year|cny|chinese new year day 1|chinese new year day 2|cny day 1|cny day 2',

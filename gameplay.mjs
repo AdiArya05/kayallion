@@ -44,6 +44,7 @@ export function findAnswer(question, input) {
 
 export function rarityProfile(question, previousRows = [], newKeys = []) {
   const curated = question.answers.map(({ label }) => normalize(label));
+  const niche = new Set(question.answers.filter((answer) => answer.niche).map(({ label }) => normalize(label)));
   const bank = [...new Set([...curated, ...previousRows.map(({ answer }) => answer), ...newKeys])];
   const counts = new Map(previousRows.map(({ answer, picks }) => [answer, picks]));
   const weights = bank.map((_, index) => ((index < curated.length ? index : 7) + 3) ** -1.15);
@@ -53,6 +54,7 @@ export function rarityProfile(question, previousRows = [], newKeys = []) {
     choices: Object.fromEntries(bank.map((key, i) => [key, {
       prior: weights[i] / sum,
       observed: counts.get(key) || 0,
+      ...(niche.has(key) ? { niche: true } : {}),
     }])),
   };
 }
@@ -62,18 +64,20 @@ export function gradeRarity(profile, key, currentCounts) {
   const bankSize = Object.keys(profile.choices).length;
   const roomSample = [...currentCounts.values()].reduce((sum, count) => sum + count, 0);
   const priorWeight = Math.max(.6, 4 / (1 + profile.sampleSize / 5));
-  const { prior, observed } = profile.choices[key];
+  const { prior, observed, niche } = profile.choices[key];
   // Keep a small editorial prior for new questions. The share increasingly reflects
   // actual canonical answers as more people play. A duplicated room answer gets
   // more weight than a player's own single submission.
   const current = Math.max(0, (currentCounts.get(key) || 1) - 1);
   const denominator = priorWeight + profile.sampleSize + Math.max(0, roomSample - 1);
   const relative = Math.min(16, bankSize) * (prior * priorWeight + observed + current) / denominator;
-  const tier = relative >= 1.35 ? 0 : relative >= .8 ? 1 : relative >= .44 ? 2 : relative >= .22 ? 3 : 4;
+  const curated = niche && current === 0;
+  const tier = curated ? 4 : relative >= 1.35 ? 0 : relative >= .8 ? 1 : relative >= .44 ? 2 : relative >= .22 ? 3 : 4;
   return {
     label: ['Popular', 'Familiar', 'Uncommon', 'Rare', 'Deep cut'][tier],
     bonus: tier,
     observed,
     sampleSize: profile.sampleSize,
+    ...(curated ? { curated: true } : {}),
   };
 }

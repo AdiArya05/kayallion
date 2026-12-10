@@ -318,7 +318,7 @@ function formNickname(name, placeholder) {
 function home() {
   return `<p class="kicker">Singapore trivia</p>
     <h1>Kayallion</h1>
-    <p class="home-subtitle">Krillion for Singapore</p>
+    <p class="home-subtitle">Krillion for SG</p>
     <p class="desc">Seven Singapore questions. The rarer your answer, the further your lift descends.</p>
     <div class="actions">
       <button type="button" class="btn btn-primary btn-start" data-action="solo">Play solo <span aria-hidden="true">↘</span></button>

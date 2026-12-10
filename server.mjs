@@ -166,7 +166,9 @@ function createRoom(mode, value) {
 function save(room) {
   room.version += 1;
   if (hosted) {
-    const players = room.players.map(({ key, keyHash, ...player }) => ({ ...player, keyHash: keyHash || hash(key) }));
+    const players = room.players.map(({ key, keyHash, ...player }) => ({
+      ...player, keyHash: keyHash || hash(key), nameKey: normalize(player.name),
+    }));
     requestRoom.getStore().writes.set(room.code, { ...room, players });
     return;
   }
@@ -219,6 +221,7 @@ function startRound(room) {
   room.guesses = {};
   room.guessAttempts = {};
   room.pendingGuesses = {};
+  delete room.expiryClaimUntil;
   if (hosted) room.roundPopularity = popularityFor(activeQuestion(room).id);
   openRound(room);
 }
@@ -604,11 +607,46 @@ async function handleAPI(req, res, url, parsedBody) {
   return json(res, snapshot(room, player));
 }
 
+async function fastJoin(code, input, res) {
+  const { joinKey } = input;
+  requireThat(joinKey === undefined || typeof joinKey === 'string' && /^[a-f0-9]{48}$/.test(joinKey), 'Invalid join key.');
+  const { key, ...player } = makePlayer(input.name, '', joinKey);
+  const result = await cloud.joinRoom(code, { ...player, keyHash: hash(key), nameKey: normalize(player.name) }, playerLimit);
+  requireThat(result.status === 201, result.error, result.status);
+  return json(res, { key, room: snapshot(result.room, result.player) }, 201);
+}
+
+async function fastGuess(code, key, input, res) {
+  const room = await cloud.room(code);
+  requireThat(room, 'Room not found. Double-check the code.', 404);
+  const player = findPlayer(room, key);
+  requireThat(player, 'Join this room to play.', 401);
+  requireThat(input.round === room.index, 'That guess belongs to a previous round.', 409);
+  if (room.guesses[player.id]) return json(res, snapshot(room, player));
+  requireThat(room.phase === 'open' && room.closes > Date.now(), 'The round has closed.', 409);
+  const raw = clean(input.answer, 80);
+  requireThat(raw && normalize(raw), 'Type an answer before locking in.');
+  const review = room.mode === 'room' && input.review === true;
+  const { match: label, suggestions } = findAnswer(activeQuestion(room), raw);
+  if (!label && !review && suggestions.length) return json(res, { error: 'Check the spelling.', suggestions }, 422);
+  if (!label && !review) return false;
+  const result = await cloud.submitGuess(code, hash(key), input.round, { raw, label });
+  requireThat(result.status === 200, result.error, result.status);
+  if (!result.ready) return json(res, snapshot(result.room, result.player));
+  const reveal = await cloud.withRoom(code, (changes) =>
+    requestRoom.run(changes, () => snapshot(changes.room, result.player)));
+  return json(res, reveal);
+}
+
 async function hostedAPI(req, res, url) {
   requireThat(cloud, 'Hosted storage is unavailable.', 503);
   const code = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{5})(?:\/|$)/)?.[1];
   const post = req.method === 'POST';
   const parsedBody = post ? await body(req) : undefined;
+  if (cloud.httpRooms && post && code) {
+    if (url.pathname.endsWith('/join')) return fastJoin(code, parsedBody, res);
+    if (url.pathname.endsWith('/guess') && await fastGuess(code, req.headers['x-player-key'], parsedBody, res) !== false) return;
+  }
   if (post && url.pathname === '/api/rooms') {
     const address = req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress || 'unknown';
     requireThat(await cloud.limit('room:' + hash(String(address)), 24), 'Too many rooms created today. Join a room to keep playing.', 429);
@@ -631,6 +669,12 @@ async function hostedAPI(req, res, url) {
     const room = await cloud.room(code);
     const needsReveal = !url.pathname.endsWith('/invite') && expiredRound(room);
     if (!needsReveal) return requestRoom.run({ room }, () => handleAPI(req, res, url));
+    if (cloud.httpRooms) {
+      const playerKey = req.headers['x-player-key'];
+      requireThat(findPlayer(room, playerKey), 'Join this room to play.', 401);
+      const claim = await cloud.claimExpiry(code, hash(playerKey));
+      if (!claim.claimed) return requestRoom.run({ room: claim.room || room }, () => handleAPI(req, res, url));
+    }
   }
   const { response, validation } = await cloud.withRoom(code, async (changes) => {
     await requestRoom.run(changes, () => handleAPI(req, res, url, parsedBody));
